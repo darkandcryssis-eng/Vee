@@ -62,6 +62,7 @@ export default function App() {
   const screen = useStore((s) => s.screen)
   const setScreen = useStore((s) => s.setScreen)
   const registerDailyActivity = useStore((s) => s.registerDailyActivity)
+  const registerLaunch = useStore((s) => s.registerLaunch)
   const addActiveTime = useStore((s) => s.addActiveTime)
   const setDiscoveredOrders = useStore((s) => s.setDiscoveredOrders)
   const setOrdersSyncState = useStore((s) => s.setOrdersSyncState)
@@ -132,6 +133,11 @@ export default function App() {
   useEffect(() => {
     if (stage === 'ready' && onboarded) registerDailyActivity()
   }, [stage, onboarded, registerDailyActivity])
+
+  // Считаем «открытие» приложения — один запуск за сессию (для блока «Запуски» в профиле).
+  useEffect(() => {
+    if (stage === 'ready' && onboarded) registerLaunch()
+  }, [stage, onboarded, registerLaunch])
 
   // Учёт активного времени в приложении (для аналитики). Считаем только пока вкладка видима.
   useEffect(() => {

@@ -1,20 +1,24 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { EXCHANGES, EXPERIENCE_STATUSES, experienceStatus } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
 import { levelFromScore, scoreFrom } from '@/data/templates'
-import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconBell } from '@/components/icons'
-import { fetchMe, pinChange, setBiometric, setPush, type SecurityState } from '@/lib/api'
+import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconBell, IconStar } from '@/components/icons'
+import { fetchMe, pinChange, setBiometric, setPush, type SecurityState, type SubscriptionState } from '@/lib/api'
 import { biometricAvailable, enableBiometricWithPin, haptic } from '@/lib/telegram'
 
 const DAYS = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
+const MONTHS_RU = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
+const dayKey = (d: Date) => {
+  const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+  return z.toISOString().slice(0, 10)
+}
 
 export default function ProfileScreen() {
-  const [settingsTab, setSettingsTab] = useState<'profile' | 'security' | 'templates' | 'sources'>('profile')
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'subscription' | 'security' | 'templates' | 'sources'>('profile')
   const profile = useStore((s) => s.profile)
   const streak = useStore((s) => s.streak)
   const completedOrders = useStore((s) => s.completedOrders)
-  const activity = useStore((s) => s.activityLog)
-  const sent = useStore((s) => s.sentResponses)
+  const launchLog = useStore((s) => s.launchLog)
   const banned = useStore((s) => s.banned)
   const banReason = useStore((s) => s.banReason)
   const appOpacity = useStore((s) => s.appOpacity)
@@ -30,6 +34,68 @@ export default function ProfileScreen() {
   const updateProfile = useStore((s) => s.updateProfile)
   const lvl = levelFromScore(scoreFrom(completedOrders, streak))
   const status = experienceStatus(profile.years)
+
+  // ---- Подписка ----
+  const [subscription, setSubscription] = useState<SubscriptionState | null>(null)
+  useEffect(() => {
+    fetchMe().then((res) => {
+      if (res.ok && res.subscription) setSubscription(res.subscription)
+    })
+  }, [])
+
+  const sub = useMemo(() => {
+    const now = Date.now()
+    const owner = !!subscription?.owner
+    const active = !!subscription?.active
+    const until = subscription?.until ?? 0
+    const daysLeft = until > now ? Math.ceil((until - now) / 86400000) : 0
+    const dateStr = until > now ? new Date(until).toLocaleDateString('ru-RU') : ''
+    // Заполнение полосы: владелец — всегда полная; иначе доля от месяца (30 дней), но не меньше 6%.
+    const fill = owner ? 1 : active ? Math.max(0.06, Math.min(1, daysLeft / 30)) : 0
+    return { owner, active, until, daysLeft, dateStr, fill, period: subscription?.period ?? '', subscribeUrl: subscription?.subscribeUrl ?? '' }
+  }, [subscription])
+
+  // ---- Запуски (календарь открытий за 6 недель, по неделям ПН..ВС) ----
+  const [hovered, setHovered] = useState<{ text: string; left: number; top: number } | null>(null)
+  const launch = useMemo(() => {
+    const WEEKS = 6
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const dow = (today.getDay() + 6) % 7 // 0 = понедельник
+    const thisMonday = new Date(today)
+    thisMonday.setDate(today.getDate() - dow)
+    const start = new Date(thisMonday)
+    start.setDate(thisMonday.getDate() - (WEEKS - 1) * 7)
+
+    const cells: { key: string; date: Date; count: number; future: boolean; isToday: boolean }[] = []
+    for (let i = 0; i < WEEKS * 7; i++) {
+      const d = new Date(start)
+      d.setDate(start.getDate() + i)
+      const key = dayKey(d)
+      cells.push({
+        key,
+        date: d,
+        count: launchLog[key] ?? 0,
+        future: d.getTime() > today.getTime(),
+        isToday: d.getTime() === today.getTime(),
+      })
+    }
+    const weeks: (typeof cells)[] = []
+    for (let w = 0; w < WEEKS; w++) weeks.push(cells.slice(w * 7, w * 7 + 7))
+
+    const periodTotal = cells.reduce((a, c) => a + c.count, 0)
+    const maxCount = Math.max(1, ...cells.map((c) => c.count))
+
+    const todayCount = launchLog[dayKey(today)] ?? 0
+    let last7 = 0
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(today)
+      d.setDate(today.getDate() - i)
+      last7 += launchLog[dayKey(d)] ?? 0
+    }
+    const activeDays = Object.values(launchLog).filter((v) => v > 0).length
+    return { weeks, periodTotal, maxCount, todayCount, last7, activeDays }
+  }, [launchLog])
 
   // ---- Безопасность ----
   const [security, setSecurity] = useState<SecurityState | null>(null)
@@ -98,10 +164,6 @@ export default function ProfileScreen() {
     }
   }
 
-  const total = activity.reduce((a, b) => a + b, 0)
-  const maxAct = Math.max(...activity, 1)
-  const rows = 5
-
   return (
     <div className="screen profile-screen">
       <div className="prof-top">
@@ -143,46 +205,64 @@ export default function ProfileScreen() {
         </div>
 
         <div className="prof-activity">
-          <p className="kicker">АКТИВНОСТЬ</p>
-          <h3 className="prof-act-title">Твоя неделя</h3>
-          <span className="prof-act-sub">{total} действий за период</span>
-          <div className="heatmap">
+          <p className="kicker">ACTIVITY</p>
+          <h3 className="prof-act-title">Запуски</h3>
+          <span className="prof-act-sub">{launch.periodTotal} открытий за период</span>
+          <div className="launch-map" onMouseLeave={() => setHovered(null)}>
             <div className="heatmap-days">
               {DAYS.map((d) => (
                 <span key={d}>{d}</span>
               ))}
             </div>
-            <div className="heatmap-grid">
-              {Array.from({ length: rows }).map((_, r) => (
-                <div className="heatmap-row" key={r}>
-                  {activity.map((val, c) => {
-                    const intensity = val / maxAct
-                    const threshold = (rows - r) / rows
-                    const filled = intensity >= threshold
+            <div className="launch-grid">
+              {launch.weeks.map((week, wi) => (
+                <div className="launch-row" key={wi}>
+                  {week.map((cell) => {
+                    const intensity = cell.count > 0 ? 0.25 + (cell.count / launch.maxCount) * 0.75 : 0
                     return (
                       <span
-                        key={c}
-                        className={`hm-cell ${filled ? 'on' : ''}`}
-                        style={filled ? { opacity: 0.4 + intensity * 0.6 } : undefined}
+                        key={cell.key}
+                        className={`lm-cell ${cell.count > 0 ? 'on' : ''} ${cell.isToday ? 'today' : ''} ${cell.future ? 'future' : ''}`}
+                        style={cell.count > 0 ? { ['--i' as string]: intensity } : undefined}
+                        onMouseEnter={(e) => {
+                          if (cell.future) return
+                          const el = e.currentTarget
+                          const wrap = el.closest('.launch-map') as HTMLElement | null
+                          if (!wrap) return
+                          const wrapRect = wrap.getBoundingClientRect()
+                          const r = el.getBoundingClientRect()
+                          const label = `${cell.date.getDate()} ${MONTHS_RU[cell.date.getMonth()]}`
+                          const word = cell.count === 1 ? 'открытие' : cell.count >= 2 && cell.count <= 4 ? 'открытия' : 'открытий'
+                          setHovered({
+                            text: `${label}: ${cell.count} ${word}`,
+                            left: r.left - wrapRect.left + r.width / 2,
+                            top: r.top - wrapRect.top,
+                          })
+                        }}
                       />
                     )
                   })}
                 </div>
               ))}
             </div>
+            {hovered && (
+              <div className="launch-tip" style={{ left: hovered.left, top: hovered.top }}>
+                {hovered.text}
+              </div>
+            )}
           </div>
           <div className="prof-act-stats">
             <div>
-              <b className="gradient-text">{activity[activity.length - 1]}</b>
+              <b className="gradient-text">{launch.todayCount}</b>
               <span>сегодня</span>
             </div>
             <div>
-              <b className="gradient-text">{streak}</b>
-              <span>стрик</span>
+              <b className="gradient-text">{launch.last7}</b>
+              <span>7 дней</span>
             </div>
             <div>
-              <b className="gradient-text">{sent.length}</b>
-              <span>откликов</span>
+              <b className="gradient-text">{launch.activeDays}</b>
+              <span>активных</span>
             </div>
           </div>
         </div>
@@ -197,6 +277,33 @@ export default function ProfileScreen() {
           </div>
         </div>
       )}
+
+      <div className="prof-section">
+        <p className="prof-section-title">· ПОДПИСКА</p>
+        <div className="sub-plate">
+          <div className="sub-plate-track">
+            <span className="sub-plate-fill" style={{ width: `${Math.round(sub.fill * 100)}%` }} />
+          </div>
+          <div className="sub-plate-meta">
+            {sub.owner ? (
+              <>
+                <b className="gradient-text">∞</b>
+                <span>безлимит / владелец</span>
+              </>
+            ) : sub.active ? (
+              <>
+                <b className="gradient-text">{sub.daysLeft}</b>
+                <span>дней / {sub.dateStr}</span>
+              </>
+            ) : (
+              <>
+                <b className="gradient-text">0</b>
+                <span>подписка неактивна</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
 
       <div className="prof-section">
         <p className="prof-section-title">· МОЙ СТАТУС</p>
@@ -222,6 +329,11 @@ export default function ProfileScreen() {
             <IconUser width={18} height={18} />
             <b>Профиль</b>
             <span>Telegram, цвет, окно</span>
+          </button>
+          <button className={`set-card ${settingsTab === 'subscription' ? 'on' : ''}`} onClick={() => setSettingsTab('subscription')}>
+            <IconStar width={18} height={18} />
+            <b>Подписка</b>
+            <span>Статус и продление</span>
           </button>
           <button className={`set-card ${settingsTab === 'security' ? 'on' : ''}`} onClick={() => setSettingsTab('security')}>
             <IconShield width={18} height={18} />
@@ -307,6 +419,84 @@ export default function ProfileScreen() {
               </div>
             </div>
           </>
+        )}
+
+        {settingsTab === 'subscription' && (
+          <div className="sub-panel">
+            <div className="sub-plate big">
+              <div className="sub-plate-track">
+                <span className="sub-plate-fill" style={{ width: `${Math.round(sub.fill * 100)}%` }} />
+              </div>
+              <div className="sub-plate-meta">
+                {sub.owner ? (
+                  <>
+                    <b className="gradient-text">∞</b>
+                    <span>безлимит / владелец</span>
+                  </>
+                ) : sub.active ? (
+                  <>
+                    <b className="gradient-text">{sub.daysLeft}</b>
+                    <span>дней / {sub.dateStr}</span>
+                  </>
+                ) : (
+                  <>
+                    <b className="gradient-text">0</b>
+                    <span>подписка неактивна</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {sub.owner ? (
+              <div className="security-status">
+                <IconStar width={18} height={18} />
+                <div>
+                  <b>Владельческий доступ</b>
+                  <span>Бесплатный полный доступ ко всем разделам KantHUB.</span>
+                </div>
+                <span className="settings-verified">
+                  <IconCheck width={13} height={13} /> active
+                </span>
+              </div>
+            ) : sub.active ? (
+              <>
+                <div className="security-status">
+                  <IconCheck width={18} height={18} />
+                  <div>
+                    <b>Подписка активна</b>
+                    <span>Доступ открыт до {sub.dateStr}. Осталось {sub.daysLeft} дн.</span>
+                  </div>
+                  <span className="settings-verified">
+                    <IconCheck width={13} height={13} /> active
+                  </span>
+                </div>
+                {sub.subscribeUrl && (
+                  <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
+                    <IconBolt width={15} height={15} />
+                    Продлить подписку
+                  </a>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="security-status">
+                  <IconShield width={18} height={18} />
+                  <div>
+                    <b>Подписка KantHUB — 199 ₽/мес</b>
+                    <span>Радар заказов, отклики, Арена и Маркет. Оплата через Telegram (Tribute).</span>
+                  </div>
+                </div>
+                {sub.subscribeUrl ? (
+                  <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
+                    <IconBolt width={15} height={15} />
+                    Оформить подписку
+                  </a>
+                ) : (
+                  <div className="settings-note">Ссылка на оплату появится после настройки Tribute владельцем.</div>
+                )}
+              </>
+            )}
+          </div>
         )}
 
         {settingsTab === 'security' && (

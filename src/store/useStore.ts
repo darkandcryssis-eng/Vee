@@ -79,6 +79,7 @@ interface KantState {
   unlockedAchievements: string[]
   dampingStrikes: number
   activityLog: number[] // 7 дней, кол-во запусков/действий
+  launchLog: Record<string, number> // история запусков: дата (YYYY-MM-DD) → кол-во открытий
   timeSpentMs: number // суммарное активное время в приложении
   completedOrders: number // выполненные заказы (ручная отметка в Арене)
   completedOrderIds: string[] // id зачтённых заказов (дедуп, нельзя зачесть один дважды)
@@ -131,6 +132,7 @@ interface KantState {
   clearNewOrders: () => void
   addXp: (amount: number, reason?: string) => void
   registerDailyActivity: () => void
+  registerLaunch: () => void
   addActiveTime: (ms: number) => void
   markCompleted: (orderId: string, delta: 1 | -1) => void
   unlock: (id: string) => void
@@ -166,6 +168,7 @@ export const useStore = create<KantState>()(
       unlockedAchievements: [],
       dampingStrikes: 0,
       activityLog: [0, 0, 0, 0, 0, 0, 0],
+      launchLog: {},
       timeSpentMs: 0,
       completedOrders: 0,
       completedOrderIds: [],
@@ -428,6 +431,11 @@ export const useStore = create<KantState>()(
         if (newStreak >= 7) get().unlock('streak_7')
       },
 
+      registerLaunch: () => {
+        const today = todayKey()
+        set((s) => ({ launchLog: { ...s.launchLog, [today]: (s.launchLog[today] ?? 0) + 1 } }))
+      },
+
       addActiveTime: (ms) => {
         if (ms <= 0 || ms > 5 * 60_000) return // защита от скачков (сон/фон)
         set((s) => ({ timeSpentMs: s.timeSpentMs + ms }))
@@ -493,6 +501,7 @@ export const useStore = create<KantState>()(
           unlockedAchievements: [],
           dampingStrikes: 0,
           activityLog: [0, 0, 0, 0, 0, 0, 0],
+          launchLog: {},
           timeSpentMs: 0,
           completedOrders: 0,
           completedOrderIds: [],
@@ -518,9 +527,10 @@ export const useStore = create<KantState>()(
     }),
     {
       name: 'kanthub-store',
-      version: 5,
+      version: 6,
       migrate: (persisted) => {
         const state = persisted as Partial<KantState>
+        const launchLog = state.launchLog && typeof state.launchLog === 'object' ? state.launchLog : {}
         const templates = state.responseTemplates ?? RESPONSE_TEMPLATES
         // Освежаем шаблоны, в которых ещё упоминается уровень ({tier}).
         const responseTemplates = templates.some((t) => t.body.includes('{tier}')) ? RESPONSE_TEMPLATES : templates
@@ -548,6 +558,7 @@ export const useStore = create<KantState>()(
           dampingStrikes: 0,
           responseTemplates,
           activityLog,
+          launchLog,
           profile,
           feedFilters,
           discoveredOrders,

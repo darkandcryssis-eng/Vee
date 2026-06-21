@@ -1261,6 +1261,113 @@
   background: var(--accent);
   box-shadow: 0 0 8px var(--accent-glow);
 }
+
+/* ===== Запуски (календарь открытий) ===== */
+.launch-map {
+  position: relative;
+  margin: 18px 0;
+}
+.launch-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.launch-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+.lm-cell {
+  aspect-ratio: 1;
+  border-radius: 7px;
+  background: var(--surface-3);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  cursor: default;
+}
+.lm-cell.future {
+  opacity: 0.35;
+}
+.lm-cell.on {
+  background: color-mix(in srgb, var(--accent) calc(var(--i, 0.6) * 100%), var(--surface-3));
+  box-shadow: 0 0 calc(4px + var(--i, 0) * 10px) var(--accent-glow);
+}
+.lm-cell.today {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, #fff);
+  outline-offset: 1px;
+}
+.lm-cell:hover {
+  transform: scale(1.12);
+}
+.launch-tip {
+  position: absolute;
+  transform: translate(-50%, -120%);
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: rgba(18, 18, 26, 0.96);
+  border: 1px solid var(--border);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+
+/* ===== Плашка подписки ===== */
+.sub-plate {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 18px 22px;
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.sub-plate.big {
+  margin-bottom: 16px;
+}
+.sub-plate-track {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  border-radius: 8px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.sub-plate-fill {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  box-shadow: 0 0 12px var(--accent-glow);
+  transition: width 0.4s ease;
+}
+.sub-plate-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 0 0 auto;
+}
+.sub-plate-meta b {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1;
+}
+.sub-plate-meta span {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-3);
+}
+.sub-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sub-cta {
+  align-self: flex-start;
+  text-decoration: none;
+}
 .prof-act-stats {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
