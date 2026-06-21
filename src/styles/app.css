@@ -1062,15 +1062,16 @@
 .paywall {
   position: relative;
   z-index: 2;
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: 24px 16px;
 }
 .paywall-card {
   width: 100%;
   max-width: 460px;
+  margin: auto;
   padding: 28px 24px 24px;
   border-radius: 22px;
   background: rgba(20, 19, 28, 0.92);

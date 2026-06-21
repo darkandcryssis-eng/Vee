@@ -328,7 +328,7 @@ export default function ProfileScreen() {
           <button className={`set-card ${settingsTab === 'profile' ? 'on' : ''}`} onClick={() => setSettingsTab('profile')}>
             <IconUser width={18} height={18} />
             <b>Профиль</b>
-            <span>Telegram, цвет, окно</span>
+            <span>Telegram, фон, опыт</span>
           </button>
           <button className={`set-card ${settingsTab === 'subscription' ? 'on' : ''}`} onClick={() => setSettingsTab('subscription')}>
             <IconStar width={18} height={18} />
@@ -459,42 +459,36 @@ export default function ProfileScreen() {
                 </span>
               </div>
             ) : sub.active ? (
-              <>
-                <div className="security-status">
-                  <IconCheck width={18} height={18} />
-                  <div>
-                    <b>Подписка активна</b>
-                    <span>Доступ открыт до {sub.dateStr}. Осталось {sub.daysLeft} дн.</span>
-                  </div>
-                  <span className="settings-verified">
-                    <IconCheck width={13} height={13} /> active
-                  </span>
+              <div className="security-status">
+                <IconCheck width={18} height={18} />
+                <div>
+                  <b>Подписка активна</b>
+                  <span>Доступ открыт до {sub.dateStr}. Осталось {sub.daysLeft} дн.</span>
                 </div>
-                {sub.subscribeUrl && (
-                  <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
-                    <IconBolt width={15} height={15} />
-                    Продлить подписку
-                  </a>
-                )}
-              </>
+                <span className="settings-verified">
+                  <IconCheck width={13} height={13} /> active
+                </span>
+              </div>
             ) : (
-              <>
-                <div className="security-status">
-                  <IconShield width={18} height={18} />
-                  <div>
-                    <b>Подписка KantHUB — от 166 ₽/мес</b>
-                    <span>Радар заказов, отклики, Арена и Маркет. Оплата через Telegram (Tribute).</span>
-                  </div>
+              <div className="security-status">
+                <IconShield width={18} height={18} />
+                <div>
+                  <b>Подписка KantHUB — от 166 ₽/мес</b>
+                  <span>Радар заказов, отклики, Арена и Маркет. Оплата через Telegram (Tribute).</span>
                 </div>
-                {sub.subscribeUrl ? (
-                  <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
-                    <IconBolt width={15} height={15} />
-                    Оформить подписку
-                  </a>
-                ) : (
-                  <div className="settings-note">Ссылка на оплату появится после настройки Tribute владельцем.</div>
-                )}
-              </>
+              </div>
+            )}
+
+            {/* Кнопка продления/оформления — показываем всегда, когда настроена ссылка Tribute. */}
+            {sub.subscribeUrl ? (
+              <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
+                <IconBolt width={15} height={15} />
+                {sub.owner ? 'Управление подпиской' : sub.active ? 'Продлить подписку' : 'Оформить подписку'}
+              </a>
+            ) : (
+              <div className="settings-note">
+                Кнопка оплаты появится после настройки Tribute: задай переменную <code>TRIBUTE_SUBSCRIBE_URL</code> в <code>.env.local</code> на сервере.
+              </div>
             )}
           </div>
         )}

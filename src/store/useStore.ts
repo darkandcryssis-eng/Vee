@@ -346,37 +346,29 @@ export const useStore = create<KantState>()(
       setDiscoveredOrders: (orders) =>
         set((s) => {
           const now = Date.now()
-          const byId = new Map<string, Order>()
-          // Старые «live-» заказы (до дип-ссылок) выбрасываем — у них ссылка на канал, а не на пост.
-          s.discoveredOrders
-            .filter((order) => !order.id.startsWith('live-'))
-            .forEach((order) => byId.set(order.id, order.discoveredAt ? order : { ...order, discoveredAt: now }))
-
+          // Лента авторитетна: показываем то, что сервер прислал в этом ответе (он уже отфильтрован).
+          // Старые заказы НЕ тянем за собой — иначе отфильтрованный мусор «залипал» бы в кэше.
+          // Сохранённые заказы живут отдельно в savedOrders[].snapshot, так что не теряются.
+          const prevById = new Map(s.discoveredOrders.map((order) => [order.id, order]))
           const freshIds: string[] = []
-          orders.forEach((order) => {
-            const prev = byId.get(order.id)
-            if (!prev) freshIds.push(order.id)
-            byId.set(order.id, { ...order, discoveredAt: prev?.discoveredAt ?? now })
-          })
-
-          // Прунинг: держим живую ленту широкой (30 дней), чтобы глубокий парсинг не исчезал.
-          const maxAgeMinutes = 30 * 24 * 60
-          const kept = [...byId.values()].filter(
-            (order) => orderAgeMinutes(order) <= maxAgeMinutes || s.savedOrderIds.includes(order.id),
-          )
-          kept.sort((a, b) => orderAgeMinutes(a) - orderAgeMinutes(b))
-          const keptIds = new Set(kept.map((order) => order.id))
-          const keptFreshIds = freshIds.filter((id) => keptIds.has(id))
+          const next = orders
+            .filter((order) => !order.id.startsWith('live-'))
+            .map((order) => {
+              const prev = prevById.get(order.id)
+              if (!prev) freshIds.push(order.id)
+              return { ...order, discoveredAt: prev?.discoveredAt ?? now }
+            })
+          next.sort((a, b) => orderAgeMinutes(a) - orderAgeMinutes(b))
 
           return {
-            discoveredOrders: kept,
+            discoveredOrders: next,
             lastOrdersSyncAt: now,
             ordersSyncStatus: orders.length ? 'ok' : s.ordersSyncStatus,
             ordersSyncMessage: orders.length ? '' : s.ordersSyncMessage,
-            newOrdersCount: s.lastOrdersSyncAt ? s.newOrdersCount + keptFreshIds.length : s.newOrdersCount,
+            newOrdersCount: s.lastOrdersSyncAt ? s.newOrdersCount + freshIds.length : s.newOrdersCount,
             toast:
-              keptFreshIds.length > 0 && s.lastOrdersSyncAt
-                ? { id: ++toastSeq, text: `Появились новые заказы: ${keptFreshIds.length}`, kind: 'xp' }
+              freshIds.length > 0 && s.lastOrdersSyncAt
+                ? { id: ++toastSeq, text: `Появились новые заказы: ${freshIds.length}`, kind: 'xp' }
                 : s.toast,
           }
         }),
@@ -527,7 +519,7 @@ export const useStore = create<KantState>()(
     }),
     {
       name: 'kanthub-store',
-      version: 6,
+      version: 7,
       migrate: (persisted) => {
         const state = persisted as Partial<KantState>
         const launchLog = state.launchLog && typeof state.launchLog === 'object' ? state.launchLog : {}
@@ -551,6 +543,7 @@ export const useStore = create<KantState>()(
         const discoveredOrders = Array.isArray(state.discoveredOrders)
           ? state.discoveredOrders.map((o) => ({ ...o, tier: mapTier((o as Order).tier as string) }))
           : state.discoveredOrders
+        void discoveredOrders
         return {
           ...state,
           banned: false,
@@ -561,7 +554,8 @@ export const useStore = create<KantState>()(
           launchLog,
           profile,
           feedFilters,
-          discoveredOrders,
+          // v7: чистим кэш ленты разово — чтобы ранее отфильтрованный мусор (резюме/реклама) исчез сразу.
+          discoveredOrders: [],
           ordersSyncStatus: state.ordersSyncStatus ?? 'idle',
           ordersSyncMessage: state.ordersSyncMessage ?? '',
         }

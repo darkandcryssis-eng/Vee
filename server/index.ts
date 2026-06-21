@@ -328,7 +328,7 @@ app.get('/api/admin/overview', requireSession(2), requireAdmin, async (_req: Req
     botUsername: await getBotUsername(),
     recentUsers: users
       .slice()
-      .sort((a, b) => (b.lastLoginAt ?? 0) - (a.lastLoginAt ?? 0))
+      .sort((a, b) => Math.max(b.lastLoginAt ?? 0, b.subscription?.updatedAt ?? 0) - Math.max(a.lastLoginAt ?? 0, a.subscription?.updatedAt ?? 0))
       .slice(0, 20)
       .map((u) => ({
         telegramId: u.telegramId,
@@ -353,7 +353,10 @@ app.post('/api/admin/grant', requireSession(2), requireAdmin, (req: Request, res
   const telegramId = Number(req.body?.telegramId)
   const days = Number(req.body?.days ?? 30)
   if (!grantSubscription(telegramId, days)) return res.status(400).json({ ok: false, error: 'bad_request' })
-  res.json({ ok: true })
+  // Сообщаем пользователю в боте — чтобы выдача была ощутимой (и он переоткрыл Mini App).
+  void notifySubscriptionActivated(telegramId)
+  const user = readDb().users.find((u) => u.telegramId === telegramId)
+  res.json({ ok: true, subscribed: hasActiveSubscription(user), until: user?.subscription?.until ?? 0 })
 })
 
 app.post('/api/admin/revoke', requireSession(2), requireAdmin, (req: Request, res: Response) => {
