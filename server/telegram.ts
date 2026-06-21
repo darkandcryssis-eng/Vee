@@ -75,6 +75,7 @@ export async function fetchTelegramAvatar(userId: number): Promise<string> {
 interface TgUpdate {
   update_id: number
   message?: {
+    message_id?: number
     text?: string
     chat: { id: number }
     from?: { id: number; username?: string; first_name?: string }
@@ -291,6 +292,11 @@ async function handleBotMessage(update: TgUpdate) {
 
   if (isCommand(message.text, 'start')) {
     const user = await upsertBotUser(message)
+    // Стираем сообщение пользователя «/start», чтобы осталась только красивая карточка от бота.
+    // (В личных чатах бот может удалять входящие сообщения.)
+    if (message.message_id) {
+      await tgApi('deleteMessage', { chat_id: message.chat.id, message_id: message.message_id })
+    }
     await sendStartCard(message.chat.id, hasActiveSubscription(user))
     return
   }
@@ -321,14 +327,13 @@ async function handleBotMessage(update: TgUpdate) {
   }
 
   if (isCommand(message.text, 'id') || isCommand(message.text, 'myid')) {
-    const user = await upsertBotUser(message)
-    await sendRich(
-      message.chat.id,
-      `🆔 Твой Telegram ID: <code>${message.from?.id ?? message.chat.id}</code>\n\n` +
-        (hasActiveSubscription(user)
-          ? 'У тебя уже полный доступ.'
-          : 'Чтобы открыть бесплатный админский доступ — добавь этот ID в SUBSCRIPTION_OWNER_IDS и перезапусти сервер.'),
-    )
+    await upsertBotUser(message)
+    // Только ID, без текста — удобно скопировать по тапу.
+    await tgApi('sendMessage', {
+      chat_id: message.chat.id,
+      text: `<code>${message.from?.id ?? message.chat.id}</code>`,
+      parse_mode: 'HTML',
+    })
     return
   }
 
@@ -501,6 +506,18 @@ export function stopBot() {
   if (freshOrdersTimer) clearInterval(freshOrdersTimer)
   botLoopTimer = null
   freshOrdersTimer = null
+}
+
+/** Уведомляет пользователя, что подписка активирована (после оплаты в Tribute). */
+export async function notifySubscriptionActivated(telegramId: number) {
+  if (!getBotToken()) return
+  const user = readDb().users.find((item) => item.telegramId === telegramId)
+  const chatId = user?.chatId ?? telegramId
+  await sendRich(
+    chatId,
+    `${ce('✨')} Подписка KantHUB активирована! Доступ к радару заказов и уведомлениям открыт. Заходи в личный кабинет.`,
+    miniAppKeyboard(),
+  )
 }
 
 /** Ручная рассылка от админа. onlySubscribers — слать только подписчикам. */

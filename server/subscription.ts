@@ -12,6 +12,9 @@ import {
   SUBSCRIPTION_REQUIRED,
   TRIBUTE_API_KEY,
   TRIBUTE_SUBSCRIBE_URL,
+  TRIBUTE_SUBSCRIBE_URL_2M,
+  TRIBUTE_SUBSCRIBE_URL_6M,
+  TRIBUTE_SUBSCRIBE_URL_YEAR,
 } from './config'
 import { readDb, updateDb, type AuthUser, type Subscription } from './db'
 
@@ -29,13 +32,25 @@ export function hasActiveSubscription(user: AuthUser | null | undefined): boolea
 
 export function subscriptionState(user: AuthUser | null | undefined) {
   const owner = !!user && SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)
+  const base = TRIBUTE_SUBSCRIBE_URL || ''
+  // Тарифы: чем длиннее период — тем выгоднее цена за месяц (базовая цена 250 ₽/мес).
+  const plans = [
+    { id: 'month', months: 1, price: 250, url: base },
+    { id: '2m', months: 2, price: 450, url: TRIBUTE_SUBSCRIBE_URL_2M || base },
+    { id: '6m', months: 6, price: 1190, url: TRIBUTE_SUBSCRIBE_URL_6M || base },
+    { id: 'year', months: 12, price: 1990, url: TRIBUTE_SUBSCRIBE_URL_YEAR || base },
+  ]
   return {
     required: SUBSCRIPTION_REQUIRED,
     active: hasActiveSubscription(user),
     owner,
     until: user?.subscription?.until ?? 0,
     period: user?.subscription?.period ?? '',
-    subscribeUrl: TRIBUTE_SUBSCRIBE_URL || '',
+    subscribeUrl: base,
+    subscribeUrlYear: TRIBUTE_SUBSCRIBE_URL_YEAR || base,
+    priceMonth: 250,
+    priceYear: 1990,
+    plans,
   }
 }
 

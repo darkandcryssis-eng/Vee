@@ -11,6 +11,13 @@ export interface SecurityState {
   attemptsLeft: number
 }
 
+export interface SubPlan {
+  id: string
+  months: number
+  price: number
+  url: string
+}
+
 export interface SubscriptionState {
   required: boolean
   active: boolean
@@ -18,6 +25,10 @@ export interface SubscriptionState {
   until: number
   period: string
   subscribeUrl: string
+  subscribeUrlYear?: string
+  priceMonth?: number
+  priceYear?: number
+  plans?: SubPlan[]
 }
 
 const TOKEN_KEY = 'kanthub-session-token'

@@ -228,7 +228,7 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
             <div className={`pin-pad ${isLocked ? 'disabled' : ''}`}>
               {KEYS.map((key, index) =>
                 key === '' ? (
-                  <span key={index} className="pin-key empty" />
+                  <span key={index} className="pin-key-empty" aria-hidden="true" />
                 ) : (
                   <button
                     key={index}

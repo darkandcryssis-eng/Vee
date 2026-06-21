@@ -22,7 +22,7 @@ import {
   type SessionPayload,
 } from './auth'
 import { parseAllOrders, getLastParsedOrders, getOrdersMeta } from './orders'
-import { fetchTelegramAvatar, getBotUsername, startBot, broadcastMessage } from './telegram'
+import { fetchTelegramAvatar, getBotUsername, startBot, broadcastMessage, notifySubscriptionActivated } from './telegram'
 import {
   applyTributeEvent,
   hasActiveSubscription,
@@ -572,6 +572,8 @@ app.post('/api/tribute/webhook', (req: Request, res: Response) => {
   const result = applyTributeEvent(req.body)
   // Возвращаем 200 даже на неизвестные события, чтобы Tribute не ретраил бесконечно.
   if (!result.ok) return res.status(200).json({ ok: true, ignored: result.reason })
+  // Подписка выдана автоматически — уведомим пользователя в боте.
+  if (result.active) void notifySubscriptionActivated(result.telegramId)
   return res.json({ ok: true })
 })
 

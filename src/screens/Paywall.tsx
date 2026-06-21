@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { SubscriptionState } from '@/lib/api'
+import type { SubscriptionState, SubPlan } from '@/lib/api'
 import { fetchMe } from '@/lib/api'
 import { openExternal } from '@/lib/openExternal'
 import { haptic } from '@/lib/telegram'
@@ -11,6 +11,16 @@ const FEATURES = [
   { icon: IconShield, text: 'Анти-демпинг: подсказки честной цены по похожим заказам' },
 ]
 
+const BASE_PER_MONTH = 250
+const PLAN_LABELS: Record<string, string> = { month: 'Месяц', '2m': '2 месяца', '6m': 'Полгода', year: 'Год' }
+
+const DEFAULT_PLANS: SubPlan[] = [
+  { id: 'month', months: 1, price: 250, url: '' },
+  { id: '2m', months: 2, price: 450, url: '' },
+  { id: '6m', months: 6, price: 1190, url: '' },
+  { id: 'year', months: 12, price: 1990, url: '' },
+]
+
 export default function Paywall({
   subscription,
   onActivated,
@@ -20,10 +30,21 @@ export default function Paywall({
 }) {
   const [checking, setChecking] = useState(false)
   const [hint, setHint] = useState('')
+  const [planId, setPlanId] = useState('year')
+
+  const plans = subscription.plans?.length ? subscription.plans : DEFAULT_PLANS
+  const selected = plans.find((p) => p.id === planId) ?? plans[0]
+
+  const planMeta = (p: SubPlan) => {
+    const perMonth = Math.round(p.price / p.months)
+    const savePercent = Math.round((1 - p.price / (BASE_PER_MONTH * p.months)) * 100)
+    return { perMonth, savePercent }
+  }
 
   const subscribe = () => {
     haptic('light')
-    if (subscription.subscribeUrl) openExternal(subscription.subscribeUrl)
+    const url = selected.url || subscription.subscribeUrl
+    if (url) openExternal(url)
     else setHint('Ссылка на подписку ещё не настроена. Напиши в поддержку.')
   }
 
@@ -60,14 +81,30 @@ export default function Paywall({
           ))}
         </div>
 
-        <div className="paywall-price">
-          <b>199 ₽</b>
-          <span>в месяц · отмена в любой момент</span>
+        <div className="plan-grid">
+          {plans.map((p) => {
+            const { perMonth, savePercent } = planMeta(p)
+            return (
+              <button
+                key={p.id}
+                className={`plan-card ${planId === p.id ? 'on' : ''}`}
+                onClick={() => {
+                  haptic('light')
+                  setPlanId(p.id)
+                }}
+              >
+                {savePercent > 0 && <span className="plan-badge">−{savePercent}%</span>}
+                <b className="plan-name">{PLAN_LABELS[p.id] ?? `${p.months} мес`}</b>
+                <span className="plan-price">{p.price.toLocaleString('ru')} ₽</span>
+                <span className="plan-note">{perMonth.toLocaleString('ru')} ₽/мес</span>
+              </button>
+            )
+          })}
         </div>
 
         <button className="btn-primary paywall-cta" onClick={subscribe}>
           <IconBolt width={16} height={16} />
-          Оформить подписку
+          Оформить за {selected.price.toLocaleString('ru')} ₽
         </button>
         <button className="btn-ghost paywall-recheck" onClick={recheck} disabled={checking}>
           {checking ? 'Проверяем…' : 'Я оплатил — обновить доступ'}

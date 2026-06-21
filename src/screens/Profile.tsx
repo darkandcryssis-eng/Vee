@@ -482,7 +482,7 @@ export default function ProfileScreen() {
                 <div className="security-status">
                   <IconShield width={18} height={18} />
                   <div>
-                    <b>Подписка KantHUB — 199 ₽/мес</b>
+                    <b>Подписка KantHUB — от 166 ₽/мес</b>
                     <span>Радар заказов, отклики, Арена и Маркет. Оплата через Telegram (Tribute).</span>
                   </div>
                 </div>

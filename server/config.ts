@@ -97,6 +97,10 @@ export function kworkConfigured(): boolean {
 export const TRIBUTE_API_KEY = (process.env.TRIBUTE_API_KEY ?? '').trim()
 /** Ссылка на оформление подписки в Tribute (её отдаём пользователю в боте и Mini App). */
 export const TRIBUTE_SUBSCRIBE_URL = (process.env.TRIBUTE_SUBSCRIBE_URL ?? '').trim()
+/** Отдельные ссылки на тарифы (если в Tribute заведены отдельные планы). Пусто — используем месячную. */
+export const TRIBUTE_SUBSCRIBE_URL_2M = (process.env.TRIBUTE_SUBSCRIBE_URL_2M ?? '').trim()
+export const TRIBUTE_SUBSCRIBE_URL_6M = (process.env.TRIBUTE_SUBSCRIBE_URL_6M ?? '').trim()
+export const TRIBUTE_SUBSCRIBE_URL_YEAR = (process.env.TRIBUTE_SUBSCRIBE_URL_YEAR ?? '').trim()
 /** Контакт поддержки (ссылка t.me/... или https) — кнопка «Поддержка» в боте. */
 export const SUPPORT_URL = (process.env.SUPPORT_URL ?? '').trim()
 /** Картинка-баннер для /start (https-URL). Если пусто — берём public/assets/start-banner.* при заданном PUBLIC_URL. */
