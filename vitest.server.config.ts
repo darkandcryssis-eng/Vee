@@ -1,0 +1,13 @@
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    include: ['server/**/*.test.ts'],
+    environment: 'node',
+    globals: true,
+    // Не используем electron-плагин для серверных тестов
+    deps: {
+      inline: ['electron'],
+    },
+  },
+})

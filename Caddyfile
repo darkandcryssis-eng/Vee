@@ -1,0 +1,9 @@
+# KantHUB — авто-HTTPS реверс-прокси на локальный сервер (порт 8787).
+# Замени kanthub.example.com на свой домен (A-запись должна указывать на IP VPS).
+# Запуск:  caddy run --config /opt/kanthub/Caddyfile
+# Caddy сам выпустит и продлит TLS-сертификат Let's Encrypt.
+
+kanthub.example.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8787
+}

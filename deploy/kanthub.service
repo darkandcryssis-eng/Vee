@@ -1,0 +1,22 @@
+[Unit]
+Description=KantHUB Mini App + Telegram bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Путь, куда склонирован проект
+WorkingDirectory=/opt/kanthub
+# Запускаем сервер напрямую через tsx (он в dependencies). Переменные читаются из .env.local.
+ExecStart=/usr/bin/env NODE_ENV=production npx tsx server/index.ts
+Restart=always
+RestartSec=5
+# Стабильный каталог для базы (пользователи, подписки, маркет, арена)
+Environment=NODE_ENV=production
+Environment=KANTHUB_DATA_DIR=/opt/kanthub/.kanthub-data
+# Запускать НЕ от root (создай пользователя: useradd -r -m -d /opt/kanthub kanthub)
+User=kanthub
+Group=kanthub
+
+[Install]
+WantedBy=multi-user.target

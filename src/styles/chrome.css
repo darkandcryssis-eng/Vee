@@ -1,0 +1,341 @@
+/* ===== TitleBar ===== */
+.titlebar {
+  height: var(--header-h);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px;
+  background: rgba(6, 5, 10, 0.55);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  position: relative;
+  z-index: 50;
+}
+
+.tb-left {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  flex: 1 1 220px;
+}
+.tb-left-clickable {
+  cursor: pointer;
+  border-radius: 12px;
+  padding: 4px 8px 4px 4px;
+  margin-left: -4px;
+  transition: background 0.15s ease;
+}
+.tb-left-clickable:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+.tb-avatar {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 9px;
+  font-weight: 800;
+  font-size: 14px;
+  color: var(--accent-ink, #fff);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 85%, #fff), var(--accent));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 0 18px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+.tb-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.tb-app {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.tb-app-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text-0);
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tb-app-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+}
+
+/* Единая «капсула» навигации по центру (как в референсе Kant) */
+.tb-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 18px rgba(0, 0, 0, 0.35);
+}
+.tb-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 7px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  transition: color 0.18s ease;
+}
+.tb-pill:hover {
+  color: var(--text-1);
+}
+.tb-pill.active {
+  color: #fff;
+}
+.tb-pill-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 9px;
+  background: linear-gradient(180deg, rgba(40, 35, 56, 0.95), rgba(20, 18, 28, 0.95));
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45), 0 0 22px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.tb-pill svg,
+.tb-pill-label {
+  position: relative;
+  z-index: 1;
+}
+
+.tb-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 220px;
+  justify-content: flex-end;
+}
+.tb-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid transparent;
+  transition: all 0.18s ease;
+}
+.tb-icon:hover,
+.tb-icon.on {
+  color: var(--text-0);
+  background: var(--glass-strong);
+  border-color: var(--glass-border);
+}
+.tb-icon:disabled {
+  cursor: default;
+}
+.tb-icon.spin svg {
+  animation: spin 0.9s linear infinite;
+}
+.tb-badge {
+  position: absolute;
+  top: 7px;
+  right: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 6px var(--accent);
+}
+.notify-wrap {
+  display: contents;
+}
+.notify-popover {
+  position: absolute;
+  top: 44px;
+  right: 92px;
+  z-index: 80;
+  width: 290px;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(5, 5, 7, 0.96);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+}
+.notify-row {
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+button.notify-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+.notify-row-static {
+  cursor: default;
+}
+.notify-row b {
+  color: var(--accent-2);
+  font-size: 18px;
+}
+.notify-row span {
+  color: var(--text-1);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.tb-win {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 6px;
+}
+.win-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  color: var(--text-2);
+  transition: all 0.15s ease;
+}
+.win-btn:hover {
+  background: var(--surface-2);
+  color: var(--text-0);
+}
+.win-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.win-btn:disabled:hover {
+  background: transparent;
+  color: var(--text-2);
+}
+.win-close:hover {
+  background: #e5484d;
+  color: #fff;
+}
+.win-close:disabled:hover {
+  background: transparent;
+  color: var(--text-2);
+}
+.win-min {
+  width: 11px;
+  height: 1.5px;
+  background: currentColor;
+}
+.win-max {
+  width: 10px;
+  height: 10px;
+  border: 1.4px solid currentColor;
+  border-radius: 2px;
+}
+@media (max-width: 760px) {
+  .titlebar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 10px;
+    gap: 6px 8px;
+  }
+  .tb-left {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .tb-app-name {
+    max-width: 150px;
+  }
+  /* Правые кнопки (обновить / уведомления / настройки) остаются видимыми */
+  .tb-right {
+    flex: 0 0 auto;
+  }
+  /* Навигация — на отдельную строку с горизонтальной прокруткой */
+  .tb-nav {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    scrollbar-width: none;
+  }
+  .tb-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .tb-pill {
+    flex: 0 0 auto;
+    padding: 7px 10px;
+  }
+}
+
+/* ===== Toast ===== */
+.toast-wrap {
+  position: fixed;
+  bottom: 22px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 200;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-radius: 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: var(--surface-2);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+  animation: float-up 0.25s ease;
+}
+.toast.xp {
+  color: var(--accent-2);
+}
+.toast.achievement {
+  color: var(--amber);
+  box-shadow: 0 0 30px var(--amber-soft);
+}
+.toast.warn {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+.toast.ban {
+  color: var(--red);
+  border-color: var(--red);
+  box-shadow: 0 0 30px var(--red-soft);
+}
+.toast-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}

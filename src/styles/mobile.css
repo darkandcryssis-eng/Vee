@@ -1,0 +1,152 @@
+/* ===== Telegram Mini App: узкие мобильные экраны ===== */
+/* Только сужает/стекает layout для телефонов, дизайн и стиль не меняются. */
+
+@media (max-width: 560px) {
+  .app-body {
+    padding-left: 10px;
+    padding-right: 10px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  /* Шапка: навигация прокручивается, подписи прячем — остаются иконки */
+  .titlebar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .tb-nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+    justify-content: flex-start;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tb-nav::-webkit-scrollbar {
+    display: none;
+  }
+  .tb-pill-label {
+    display: none;
+  }
+  .tb-app-name {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Заголовки крупных hero-блоков чуть компактнее */
+  .display-title {
+    font-size: 26px;
+  }
+
+  /* Сетки настроек/уровней — в две колонки и горизонтальный скролл для лесенки */
+  .settings-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .settings-controls {
+    grid-template-columns: 1fr;
+  }
+  .tier-ladder {
+    grid-template-columns: repeat(5, minmax(96px, 1fr));
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .oh-stats {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* Аналитика/арена/ниши — одна колонка */
+  .analytics-head-grid,
+  .niche-grid,
+  .ach-grid,
+  .mini-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .quality-grid,
+  .tools-grid,
+  .fx-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .fx-body {
+    grid-template-columns: 1fr;
+  }
+
+  /* Лидерборд — убираем избыточные колонки */
+  .lb-row {
+    grid-template-columns: 24px 30px 1fr auto auto;
+    gap: 8px;
+  }
+  .lb-lvl {
+    display: none;
+  }
+
+  /* Модалка отклика — на весь экран и в одну колонку */
+  .modal-overlay {
+    padding: 0;
+  }
+  .modal {
+    max-width: 100%;
+    min-height: 100dvh;
+    border-radius: 0;
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom));
+  }
+  .modal-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .modal-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .modal-foot-send {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .resp-vars-panel {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Шапки разделов — заголовок и статистика друг под другом, без съезда вправо */
+  .saved-head,
+  .analytics-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 18px 18px;
+  }
+  .saved-head-stats,
+  .analytics-head-grid {
+    width: 100%;
+  }
+
+  /* Карточка заказа: блок цены и кнопки действий переносятся на всю ширину,
+     чтобы «Отклик», «Поделиться» и «Открыть» всегда были видны целиком */
+  .oc-aside {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 12px 14px;
+  }
+  .oc-budget-box {
+    flex: 1 1 auto;
+  }
+  .oc-actions {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .oc-respond {
+    min-height: 40px;
+  }
+
+  /* Заголовки разделов компактнее, чтобы не перекрывали кнопки */
+  .saved-head .display-title,
+  .analytics-head .display-title,
+  .arena-head .display-title {
+    font-size: 24px;
+  }
+}
