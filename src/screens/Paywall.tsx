@@ -12,11 +12,10 @@ const FEATURES = [
 ]
 
 const BASE_PER_MONTH = 250
-const PLAN_LABELS: Record<string, string> = { month: 'Месяц', '2m': '2 месяца', '6m': 'Полгода', year: 'Год' }
+const PLAN_LABELS: Record<string, string> = { month: 'Месяц', '6m': 'Полгода', year: 'Год' }
 
 const DEFAULT_PLANS: SubPlan[] = [
   { id: 'month', months: 1, price: 250, url: '' },
-  { id: '2m', months: 2, price: 450, url: '' },
   { id: '6m', months: 6, price: 1190, url: '' },
   { id: 'year', months: 12, price: 1990, url: '' },
 ]
