@@ -569,12 +569,18 @@ app.post('/api/tribute/webhook', (req: Request, res: Response) => {
     (req.headers['tribute-signature'] as string | undefined) ??
     (req.headers['x-tribute-signature'] as string | undefined)
   const rawBody = (req as Request & { rawBody?: Buffer }).rawBody
+  const eventName = String((req.body as { name?: unknown })?.name ?? 'unknown')
   if (!rawBody || !verifyTributeSignature(rawBody, signature)) {
+    console.warn(`[tribute] webhook отклонён: подпись не сошлась (event=${eventName}, подпись пришла: ${!!signature})`)
     return res.status(401).json({ ok: false, error: 'bad_signature' })
   }
   const result = applyTributeEvent(req.body)
-  // Возвращаем 200 даже на неизвестные события, чтобы Tribute не ретраил бесконечно.
-  if (!result.ok) return res.status(200).json({ ok: true, ignored: result.reason })
+  if (!result.ok) {
+    console.log(`[tribute] webhook принят, событие проигнорировано: ${result.reason} (event=${eventName})`)
+    // Возвращаем 200 даже на неизвестные события, чтобы Tribute не ретраил бесконечно.
+    return res.status(200).json({ ok: true, ignored: result.reason })
+  }
+  console.log(`[tribute] webhook OK: ${eventName} → user ${result.telegramId}, active=${result.active}`)
   // Подписка выдана автоматически — уведомим пользователя в боте.
   if (result.active) void notifySubscriptionActivated(result.telegramId)
   return res.json({ ok: true })
