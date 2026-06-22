@@ -600,7 +600,7 @@ export const useStore = create<KantState>()(
     }),
     {
       name: 'kanthub-store',
-      version: 7,
+      version: 8,
       migrate: (persisted) => {
         const state = persisted as Partial<KantState>
         const launchLog = state.launchLog && typeof state.launchLog === 'object' ? state.launchLog : {}

@@ -3116,7 +3116,7 @@
 }
 .neuro-msg.user {
   align-self: flex-end;
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  background: var(--accent);
   color: var(--accent-ink);
   border-bottom-right-radius: 6px;
 }
