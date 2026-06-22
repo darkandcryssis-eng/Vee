@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { IconBell, IconBookmark, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy, IconSparkle } from './icons'
+import { IconBell, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy, IconSparkle } from './icons'
 import { useStore } from '@/store/useStore'
 import type { Screen } from '@/store/useStore'
 import { parseLiveOrders } from '@/lib/liveBackend'
@@ -27,7 +27,6 @@ const NAV: {
   Icon: typeof IconGrid
 }[] = [
   { id: 'orders', label: 'Заказы', Icon: IconGrid },
-  { id: 'saved', label: 'Избранное', Icon: IconBookmark },
   { id: 'market', label: 'Маркет', Icon: IconShare },
   { id: 'neuro', label: 'Нейро', Icon: IconSparkle },
   { id: 'analytics', label: 'Аналитика', Icon: IconChart },
@@ -40,13 +39,11 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
   const profile = useStore((s) => s.profile)
   const newOrdersCount = useStore((s) => s.newOrdersCount)
   const lastOrdersSyncAt = useStore((s) => s.lastOrdersSyncAt)
-  const savedOrders = useStore((s) => s.savedOrders)
   const clearNewOrders = useStore((s) => s.clearNewOrders)
   const setDiscoveredOrders = useStore((s) => s.setDiscoveredOrders)
   const setOrdersSyncState = useStore((s) => s.setOrdersSyncState)
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const [syncing, setSyncing] = useState(false)
-  const laterCount = savedOrders.filter((order) => order.remindLater).length
   const notifyRef = useRef<HTMLDivElement>(null)
 
   // Закрываем поповер уведомлений по клику вне него.
@@ -161,7 +158,7 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
             title="Уведомления"
           >
             <IconBell width={17} height={17} />
-            {(newOrdersCount > 0 || laterCount > 0) && <span className="tb-badge" />}
+            {newOrdersCount > 0 && <span className="tb-badge" />}
           </button>
           {notificationsOpen && (
             <div className="notify-popover">
@@ -169,10 +166,6 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
               <button className="notify-row" onClick={() => openScreenFromNotify('orders')}>
                 <b>{newOrdersCount}</b>
                 <span>{newOrdersCount ? 'Появились новые заказы.' : 'Новых заказов пока нет.'}</span>
-              </button>
-              <button className="notify-row" onClick={() => openScreenFromNotify('saved')}>
-                <b>{laterCount}</b>
-                <span>заказов отмечено “вернуться позже”</span>
               </button>
               <div className="notify-row notify-row-static">
                 <b>

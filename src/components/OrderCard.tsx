@@ -4,7 +4,6 @@ import { useStore } from '@/store/useStore'
 import { handleExternalClick } from '@/lib/openExternal'
 import { shareToTelegram, haptic } from '@/lib/telegram'
 import {
-  IconBookmark,
   IconClock,
   IconUsers,
   IconStar,
@@ -38,8 +37,6 @@ export default function OrderCard({ order, onRespond }: { order: Order; onRespon
   const profile = useStore((s) => s.profile)
   const discoveredOrders = useStore((s) => s.discoveredOrders)
   const profileTier = tierMeta(profile.tier)
-  const saved = useStore((s) => s.savedOrderIds.includes(order.id))
-  const toggleSave = useStore((s) => s.toggleSave)
   const dismissOrder = useStore((s) => s.dismissOrder)
   const responded = useStore((s) => s.sentResponses.some((r) => r.orderId === order.id))
   const [open, setOpen] = useState(false)
@@ -71,13 +68,6 @@ export default function OrderCard({ order, onRespond }: { order: Order; onRespon
             )}
             <span className={`oc-fit ${fit.className}`}>{fit.label}</span>
           </div>
-          <button
-            className={`oc-save ${saved ? 'on' : ''}`}
-            onClick={() => toggleSave(order.id, order)}
-            title="В избранное"
-          >
-            <IconBookmark width={16} height={16} />
-          </button>
           <button
             className="oc-hide"
             onClick={() => {

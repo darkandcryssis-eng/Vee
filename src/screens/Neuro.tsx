@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { neuroChat, fetchMe, type NeuroMessage, type SubscriptionState } from '@/lib/api'
 import { useStore, type NeuroMsg, type NeuroChat } from '@/store/useStore'
 import {
@@ -12,6 +12,11 @@ import {
   IconPlus,
   IconTrash,
   IconMenu,
+  IconClock,
+  IconFire,
+  IconUsers,
+  IconGrid,
+  IconSearch,
 } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
 import { openExternal, handleExternalClick } from '@/lib/openExternal'
@@ -39,7 +44,7 @@ function stripMarkdown(text: string): string {
 
 const URL_RE = /(https?:\/\/[^\s]+)/g
 /** Рендерит текст с кликабельными ссылками (открываются через Telegram). */
-function renderContent(text: string) {
+function renderContent(text: string): ReactNode {
   const clean = stripMarkdown(text)
   const parts = clean.split(URL_RE)
   return parts.map((part, i) => {
@@ -55,6 +60,34 @@ function renderContent(text: string) {
   })
 }
 
+/** Печатная машинка: плавно раскрывает текст ответа Нейро. */
+function TypingText({ text, onProgress, onDone }: { text: string; onProgress?: () => void; onDone?: () => void }) {
+  const [shown, setShown] = useState(0)
+  useEffect(() => {
+    setShown(0)
+    const total = text.length
+    const step = Math.max(1, Math.round(total / 110)) // ~110 кадров на любой длины ответ
+    let i = 0
+    const id = window.setInterval(() => {
+      i = Math.min(total, i + step)
+      setShown(i)
+      onProgress?.()
+      if (i >= total) {
+        window.clearInterval(id)
+        onDone?.()
+      }
+    }, 18)
+    return () => window.clearInterval(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [text])
+  return (
+    <>
+      {renderContent(text.slice(0, shown))}
+      {shown < text.length && <span className="neuro-caret" />}
+    </>
+  )
+}
+
 interface Suggest {
   title: string
   hint: string
@@ -63,19 +96,25 @@ interface Suggest {
   Icon: typeof IconSparkle
 }
 
-const SUGGESTS: Record<Mode, Suggest[]> = {
-  client: [
-    { title: 'Обычный заказчик', hint: 'разогрев, спокойный диалог', prompt: 'Начни диалог как обычный заказчик видеомонтажа.', hidden: true, Icon: IconSparkle },
-    { title: 'Жёсткий торг', hint: 'будет сбивать цену', prompt: 'Начни диалог как заказчик, который жёстко торгуется по цене и говорит, что другие делают дешевле.', hidden: true, Icon: IconBolt },
-    { title: 'Размытое ТЗ', hint: 'непонятно, что нужно', prompt: 'Начни диалог как заказчик с очень размытым ТЗ, детали выдавай только если их спрашивают.', hidden: true, Icon: IconFx },
-    { title: 'Срочный заказ', hint: 'давит по срокам', prompt: 'Начни диалог как заказчик, которому нужен монтаж очень срочно, на вчера.', hidden: true, Icon: IconShield },
-  ],
-  chat: [
-    { title: 'Найди заказы по Reels', hint: 'из живой ленты', prompt: 'Найди в ленте заказы по Reels.', Icon: IconChart },
-    { title: 'Как поднять цену', hint: 'аргументы для заказчика', prompt: 'Как обосновать заказчику более высокую цену за монтаж?', Icon: IconBolt },
-    { title: 'Шаблон отклика', hint: 'цепляющее первое сообщение', prompt: 'Напиши шаблон первого сообщения-отклика заказчику на монтаж Reels.', Icon: IconSparkle },
-  ],
-}
+/** 10 типов заказчиков для тренажёра переговоров (Нейро-заказчик). */
+const CLIENT_TYPES: Suggest[] = [
+  { title: 'Обычный заказчик', hint: 'спокойный диалог, разогрев', prompt: 'Веди себя как обычный спокойный заказчик видеомонтажа. Начни диалог.', hidden: true, Icon: IconSparkle },
+  { title: 'Жёсткий торг', hint: 'будет сбивать цену', prompt: 'Веди себя как заказчик, который жёстко торгуется и говорит, что другие делают дешевле. Начни диалог.', hidden: true, Icon: IconBolt },
+  { title: 'Размытое ТЗ', hint: 'сам не знает, что хочет', prompt: 'Веди себя как заказчик с очень размытым ТЗ; детали раскрывай только если их прямо спрашивают. Начни диалог.', hidden: true, Icon: IconFx },
+  { title: 'Срочный заказ', hint: 'горящие сроки, давит', prompt: 'Веди себя как заказчик, которому монтаж нужен очень срочно, «на вчера», и он нервничает по срокам. Начни диалог.', hidden: true, Icon: IconClock },
+  { title: 'Перфекционист', hint: 'много правок и придирок', prompt: 'Веди себя как придирчивый заказчик-перфекционист, который требует много правок и цепляется к деталям. Начни диалог.', hidden: true, Icon: IconStar },
+  { title: 'Новичок-блогер', hint: 'малый бюджет, не знает терминов', prompt: 'Веди себя как начинающий блогер с маленьким бюджетом, который не знает монтажных терминов. Начни диалог.', hidden: true, Icon: IconFire },
+  { title: 'Крупный бренд', hint: 'формальный, бриф и договор', prompt: 'Веди себя как представитель крупного бренда: формальный тон, говоришь про бриф, сроки, договор и оплату по этапам. Начни диалог.', hidden: true, Icon: IconUsers },
+  { title: 'Подозрительный (скам-риск)', hint: 'странная схема оплаты', prompt: 'Веди себя как подозрительный заказчик с сомнительной схемой (просит сделать тест бесплатно или предлагает странную предоплату). Не признавайся прямо, что это скам. Начни диалог.', hidden: true, Icon: IconShield },
+  { title: 'Постоянный клиент', hint: 'хочет скидку за объём', prompt: 'Веди себя как постоянный клиент, который хочет скидку за объём и долгое сотрудничество. Начни диалог.', hidden: true, Icon: IconGrid },
+  { title: 'Молчун', hint: 'отвечает односложно', prompt: 'Веди себя как немногословный заказчик: отвечай коротко и односложно, детали приходится вытягивать вопросами. Начни диалог.', hidden: true, Icon: IconSearch },
+]
+
+const CHAT_SUGGESTS: Suggest[] = [
+  { title: 'Найди заказы по Reels', hint: 'из живой ленты', prompt: 'Найди в ленте заказы по Reels.', Icon: IconChart },
+  { title: 'Как поднять цену', hint: 'аргументы для заказчика', prompt: 'Как обосновать заказчику более высокую цену за монтаж?', Icon: IconBolt },
+  { title: 'Шаблон отклика', hint: 'цепляющее первое сообщение', prompt: 'Напиши шаблон первого сообщения-отклика заказчику на монтаж Reels.', Icon: IconSparkle },
+]
 
 const MODE_LABEL: Record<Mode, string> = { client: 'Нейро-заказчик', chat: 'Нейро-чат' }
 
@@ -97,6 +136,7 @@ export default function NeuroScreen() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [typing, setTyping] = useState<{ chatId: string; text: string } | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -118,8 +158,11 @@ export default function NeuroScreen() {
   const clientChats = useMemo(() => neuroChats.filter((c) => c.mode === 'client'), [neuroChats])
   const chatChats = useMemo(() => neuroChats.filter((c) => c.mode === 'chat'), [neuroChats])
 
-  useEffect(() => {
+  const scrollToBottom = () => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+  }
+  useEffect(() => {
+    scrollToBottom()
   }, [visible.length, busy, activeChatId])
 
   const send = async (text: string, hidden = false) => {
@@ -145,6 +188,7 @@ export default function NeuroScreen() {
     setBusy(false)
     if (res.ok && res.reply) {
       setChatMessages(chatId, [...next, { role: 'assistant', content: res.reply }])
+      setTyping({ chatId, text: res.reply }) // запускаем анимацию печати последнего ответа
     } else {
       setError(
         res.error === 'neuro_not_configured'
@@ -167,6 +211,7 @@ export default function NeuroScreen() {
     if (busy) return
     haptic('select')
     setError('')
+    setTyping(null)
     setActiveChat(id)
     setSidebarOpen(false)
   }
@@ -206,6 +251,25 @@ export default function NeuroScreen() {
       </div>
     </div>
   )
+
+  // Стартовая панель: для заказчика — 10 типов, для чата — подсказки.
+  const starter = (m: Mode) => {
+    const items = m === 'client' ? CLIENT_TYPES : CHAT_SUGGESTS
+    return (
+      <div className="neuro-starter">
+        {m === 'client' && <p className="neuro-starter-title">Выбери, какого заказчика сыграет Нейро</p>}
+        <div className={`neuro-suggests ${m === 'client' ? 'grid' : ''}`}>
+          {items.map((s) => (
+            <button key={s.title} className="neuro-suggest" onClick={() => void send(s.prompt, s.hidden)} disabled={busy}>
+              <s.Icon width={16} height={16} />
+              <b>{s.title}</b>
+              <span>{s.hint}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    )
+  }
 
   // ---- Гейт доступа: «Нейро» только для PRO/владельца ----
   if (!subLoading && sub && !sub.neuro) {
@@ -266,14 +330,30 @@ export default function NeuroScreen() {
                 </button>
                 <span className={`neuro-chat-badge ${mode}`}>{MODE_LABEL[mode]}</span>
               </div>
-              {visible.map((m, i) => {
-                const isCoach = m.role === 'assistant' && /^\s*стоп\b/i.test(m.content)
-                return (
-                  <div key={i} className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
-                    {m.role === 'assistant' ? renderContent(m.content) : m.content}
-                  </div>
-                )
-              })}
+
+              {visible.length === 0 && !busy ? (
+                starter(mode)
+              ) : (
+                visible.map((m, i) => {
+                  const isCoach = m.role === 'assistant' && /^\s*стоп\b/i.test(m.content)
+                  const isLastAssistant = m.role === 'assistant' && i === visible.length - 1
+                  const animate =
+                    isLastAssistant && typing && typing.chatId === activeChat?.id && typing.text === m.content
+                  return (
+                    <div key={i} className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
+                      {m.role === 'assistant' ? (
+                        animate ? (
+                          <TypingText text={m.content} onProgress={scrollToBottom} onDone={() => setTyping(null)} />
+                        ) : (
+                          renderContent(m.content)
+                        )
+                      ) : (
+                        m.content
+                      )}
+                    </div>
+                  )
+                })
+              )}
               {busy && (
                 <div className="neuro-msg assistant neuro-typing">
                   <span /> <span /> <span />
@@ -294,27 +374,17 @@ export default function NeuroScreen() {
               </h1>
               <p className="neuro-sub">
                 {heroMode === 'client'
-                  ? 'Тренируй переговоры — ИИ играет заказчика. Выбери сценарий или напиши сам.'
+                  ? 'Тренируй переговоры — Нейро играет заказчика. Выбери тип ниже или просто напиши.'
                   : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов в ленте.'}
               </p>
               {heroMode === 'client' && (
                 <p className={`neuro-stop-hint ${stopMode ? 'on' : ''}`}>
                   {stopMode
-                    ? '🔴 СТОП-режим включён: ИИ остановит тебя на слабом ответе и разберёт ошибку.'
-                    : 'Включи «СТОП» в строке ввода — ИИ будет прерывать слабые ответы словом СТОП и подсказывать, как лучше.'}
+                    ? '🔴 СТОП-режим включён: Нейро остановит тебя на слабом ответе и разберёт ошибку.'
+                    : 'Включи «СТОП» в строке ввода — Нейро будет прерывать слабые ответы и подсказывать, как лучше.'}
                 </p>
               )}
-
-              <div className="neuro-suggests">
-                {SUGGESTS[heroMode].map((s) => (
-                  <button key={s.title} className="neuro-suggest" onClick={() => void send(s.prompt, s.hidden)} disabled={busy}>
-                    <s.Icon width={16} height={16} />
-                    <b>{s.title}</b>
-                    <span>{s.hint}</span>
-                  </button>
-                ))}
-              </div>
-              {busy && <div className="neuro-hero-loading">Печатает…</div>}
+              {starter(heroMode)}
               {error && <div className="neuro-error">{error}</div>}
             </div>
           )}
@@ -345,7 +415,7 @@ export default function NeuroScreen() {
                   haptic('select')
                   setStopMode((v) => !v)
                 }}
-                title="СТОП-режим: ИИ прервёт слабый ответ разбором"
+                title="СТОП-режим: Нейро прервёт слабый ответ разбором"
               >
                 <IconShield width={14} height={14} />
                 СТОП

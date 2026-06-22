@@ -19,7 +19,7 @@ export interface Subscription {
   period?: string
   /** Уровень тарифа: base — обычный, pro — с доступом к «Нейро». */
   tier?: 'base' | 'pro'
-  source: 'tribute'
+  source: 'tribute' | 'trial'
   updatedAt: number
 }
 

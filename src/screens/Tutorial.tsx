@@ -17,9 +17,7 @@ interface Step {
 export default function Tutorial({ subscription, onDone }: { subscription: SubscriptionState | null; onDone: () => void }) {
   const profile = useStore((s) => s.profile)
   const appOpacity = useStore((s) => s.appOpacity)
-  const bgSpeed = useStore((s) => s.bgSpeed)
   const setAppOpacity = useStore((s) => s.setAppOpacity)
-  const setBgSpeed = useStore((s) => s.setBgSpeed)
   const name = profile.name || profile.handle || 'монтажёр'
   const [step, setStep] = useState(0)
 
@@ -93,16 +91,11 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       body: (
         <div className="tut-sliders">
           <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round(appOpacity * 100)}%` }}>
-            <span>Непрозрачность фона</span>
+            <span>Яркость фона</span>
             <input className="opacity-range" type="range" min="0" max="1" step="0.05" value={appOpacity} onChange={(e) => setAppOpacity(Number(e.target.value))} />
             <b>{Math.round(appOpacity * 100)}%</b>
           </label>
-          <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round((bgSpeed / 1.5) * 100)}%` }}>
-            <span>Скорость анимации фона</span>
-            <input className="opacity-range" type="range" min="0" max="1.5" step="0.05" value={bgSpeed} onChange={(e) => setBgSpeed(Number(e.target.value))} />
-            <b>{bgSpeed === 0 ? 'стоп' : `${bgSpeed.toFixed(2)}×`}</b>
-          </label>
-          <p className="tut-text">Это всё можно поменять потом в профиле.</p>
+          <p className="tut-text">Это можно поменять потом в профиле.</p>
         </div>
       ),
     },

@@ -17,3 +17,7 @@ release
 # Env
 *.local
 .kanthub-dev
+
+# Design skills reference (локально, не для сервера)
+awesome-design-skills-main
+_design-skills

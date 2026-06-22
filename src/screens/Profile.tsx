@@ -23,11 +23,9 @@ export default function ProfileScreen() {
   const banned = useStore((s) => s.banned)
   const banReason = useStore((s) => s.banReason)
   const appOpacity = useStore((s) => s.appOpacity)
-  const bgSpeed = useStore((s) => s.bgSpeed)
   const responseTemplates = useStore((s) => s.responseTemplates)
   const updateResponseTemplate = useStore((s) => s.updateResponseTemplate)
   const setAppOpacity = useStore((s) => s.setAppOpacity)
-  const setBgSpeed = useStore((s) => s.setBgSpeed)
   const setPushEnabledStore = useStore((s) => s.setPushEnabled)
   const resetAll = useStore((s) => s.resetAll)
   const disabledSources = useStore((s) => s.disabledSources)
@@ -62,6 +60,7 @@ export default function ProfileScreen() {
       dateStr,
       fill,
       isPro,
+      trial: subscription?.trial ?? false,
       proUrl: subscription?.proUrl ?? '',
       period: subscription?.period ?? '',
       subscribeUrl: subscription?.subscribeUrl ?? '',
@@ -382,21 +381,8 @@ export default function ProfileScreen() {
               </span>
             </div>
             <div className="settings-controls">
-              <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round((bgSpeed / 1.5) * 100)}%` }}>
-                <span>Скорость анимации фона</span>
-                <input
-                  className="opacity-range"
-                  type="range"
-                  min="0"
-                  max="1.5"
-                  step="0.05"
-                  value={bgSpeed}
-                  onChange={(event) => setBgSpeed(Number(event.target.value))}
-                />
-                <b>{bgSpeed === 0 ? 'стоп' : `${bgSpeed.toFixed(2)}×`}</b>
-              </label>
               <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round(appOpacity * 100)}%` }}>
-                <span>Непрозрачность фона</span>
+                <span>Яркость фона</span>
                 <input
                   className="opacity-range"
                   type="range"
@@ -479,11 +465,15 @@ export default function ProfileScreen() {
               <div className="security-status">
                 <IconCheck width={18} height={18} />
                 <div>
-                  <b>Подписка активна</b>
-                  <span>Доступ открыт до {sub.dateStr}. Осталось {sub.daysLeft} дн.</span>
+                  <b>{sub.trial ? 'Пробный период' : 'Подписка активна'}</b>
+                  <span>
+                    {sub.trial
+                      ? `Бесплатный доступ ещё ${sub.daysLeft} дн. Оформи подписку, чтобы не потерять радар.`
+                      : `Доступ открыт до ${sub.dateStr}. Осталось ${sub.daysLeft} дн.`}
+                  </span>
                 </div>
                 <span className="settings-verified">
-                  <IconCheck width={13} height={13} /> active
+                  <IconCheck width={13} height={13} /> {sub.trial ? 'trial' : 'active'}
                 </span>
               </div>
             ) : (

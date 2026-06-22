@@ -1,49 +1,73 @@
 :root {
-  /* ---- KANT SYSTEM palette ---- */
-  --bg-0: #030305;
-  --bg-1: #07060b;
-  --bg-2: #0c0b12;
-  --surface: rgba(15, 14, 21, 0.64);
-  --surface-2: rgba(23, 21, 31, 0.66);
-  --surface-3: #1b1825;
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(170, 120, 255, 0.34);
+  /* ---- KANT SYSTEM palette (по скиллам Sleek / Premium: чистые поверхности, фиолетовый акцент) ---- */
+  --bg-0: #060509;
+  --bg-1: #0a0810;
+  --bg-2: #100d18;
+  --surface: #131119;
+  --surface-2: #1a1722;
+  --surface-3: #241f30;
+  --border: rgba(255, 255, 255, 0.07);
+  --border-strong: rgba(160, 130, 255, 0.28);
 
-  --text-0: #f3f1fb;
-  --text-1: #c7c3d6;
-  --text-2: #a4a0b5;
-  --text-3: #6f6c82;
-  --text-dim: #b8b4c9;
+  --text-0: #f5f3fb;
+  --text-1: #c9c5d8;
+  --text-2: #9d99ad;
+  --text-3: #6c6880;
+  --text-dim: #b3afc4;
 
-  --accent: #7c4dff;
-  --accent-2: #9d7bff;
-  --accent-soft: rgba(124, 77, 255, 0.16);
-  --accent-glow: rgba(124, 77, 255, 0.45);
+  /* Акцент — фиолетовый secondary из скиллов (#8B5CF6). Переопределяется выбором пользователя. */
+  --accent: #8b5cf6;
+  --accent-2: #a78bfa;
+  --accent-soft: rgba(139, 92, 246, 0.16);
+  --accent-glow: rgba(139, 92, 246, 0.4);
 
-  --green: #34d399;
-  --green-soft: rgba(52, 211, 153, 0.14);
-  --amber: #fbbf24;
-  --amber-soft: rgba(251, 191, 36, 0.14);
-  --red: #f87171;
-  --red-soft: rgba(248, 113, 113, 0.14);
+  /* Семантика — токены success/warning/danger из скиллов, чуть осветлены под тёмный фон (контраст AA). */
+  --green: #22c55e;
+  --green-soft: rgba(34, 197, 94, 0.14);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.14);
+  --red: #ef4444;
+  --red-soft: rgba(239, 68, 68, 0.14);
   --cyan: #38bdf8;
   --cyan-soft: rgba(56, 189, 248, 0.14);
 
+  /* Радиусы по скиллам: sm 4 / md 8, мягко расширены для карточек. */
   --radius-sm: 6px;
   --radius: 8px;
   --radius-lg: 12px;
-  --radius-xl: 16px;
+  --radius-xl: 14px;
+
+  /* Сетка отступов 8pt (4/8/12/16/24/32). */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  /* Типографическая шкала (Premium: 12/14/16/18/24/30/36). */
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  --fs-lg: 18px;
+  --fs-xl: 24px;
+  --fs-2xl: 30px;
+  --fs-3xl: 36px;
 
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  --shadow-soft: 0 10px 40px rgba(0, 0, 0, 0.45);
-  --shadow-glow: 0 0 40px var(--accent-glow);
+  /* Тонкие, многослойные тени (Sleek: subtle interactions). */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.32);
+  --shadow-soft: 0 12px 36px rgba(0, 0, 0, 0.4);
+  --shadow-glow: 0 0 32px var(--accent-glow);
 
-  /* ---- Glassmorphism ---- */
-  --glass: rgba(255, 255, 255, 0.045);
-  --glass-strong: rgba(255, 255, 255, 0.07);
-  --glass-border: rgba(255, 255, 255, 0.09);
-  --blur: 16px;
+  /* ---- Glass (используется точечно, без «нейро-перегруза») ---- */
+  --glass: rgba(255, 255, 255, 0.04);
+  --glass-strong: rgba(255, 255, 255, 0.06);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --blur: 14px;
   --blur-sm: 10px;
 
   --header-h: 64px;
@@ -78,6 +102,16 @@ button {
   color: inherit;
 }
 
+/* Видимый фокус с клавиатуры — требование дизайн-скиллов (WCAG 2.2 AA). */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
 input,
 textarea {
   font-family: inherit;
@@ -108,11 +142,12 @@ textarea {
 
 /* ---- Display headings (Инструменты workspace style) ---- */
 .kicker {
+  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.22em;
+  font-weight: 500;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--text-2);
+  color: var(--text-3);
 }
 
 .display-title {
@@ -149,17 +184,11 @@ textarea {
   position: absolute;
   top: 0;
   right: 0;
-  width: 46%;
+  width: 60%;
   height: 100%;
-  background:
-    linear-gradient(120deg, transparent 0%, color-mix(in srgb, var(--accent) 16%, transparent) 58%, transparent 100%),
-    repeating-linear-gradient(145deg, color-mix(in srgb, var(--accent) 26%, transparent) 0 1px, transparent 1px 38px);
-  opacity: 0.7;
+  background: radial-gradient(80% 90% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%);
+  opacity: 0.8;
   pointer-events: none;
-  /* Плавно растворяем левый край паттерна + блюр для мягкости */
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 55%);
-  filter: blur(1.4px);
 }
 
 .no-drag {

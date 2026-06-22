@@ -892,7 +892,10 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
   ])
   const all = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const errors = settled.filter((result) => result.status === 'rejected').length
+  // Не показываем заказы старше недели (7 дней): свежесть важнее объёма.
+  const MAX_AGE_MIN = 7 * 24 * 60
   let result = dedupeOrders(all)
+    .filter((o) => o.postedMinutesAgo <= MAX_AGE_MIN)
     .sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo)
     .slice(0, 1000)
 

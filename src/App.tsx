@@ -4,7 +4,6 @@ import { useStore } from '@/store/useStore'
 import type { Order } from '@/data/catalog'
 import TitleBar from '@/components/TitleBar'
 import Toast from '@/components/Toast'
-import LineWaves from '@/components/LineWaves'
 import Onboarding from '@/screens/Onboarding'
 import OrdersScreen from '@/screens/Orders'
 import SavedScreen from '@/screens/Saved'
@@ -73,7 +72,6 @@ export default function App() {
   const connectTelegram = useStore((s) => s.connectTelegram)
   const accentColor = useStore((s) => s.accentColor)
   const appOpacity = useStore((s) => s.appOpacity)
-  const bgSpeed = useStore((s) => s.bgSpeed)
   const [respondOrder, setRespondOrder] = useState<Order | null>(null)
 
   const [stage, setStage] = useState<AuthStage>('init')
@@ -210,22 +208,9 @@ export default function App() {
     }
   }, [stage, onboarded, setDiscoveredOrders, setOrdersSyncState, subscription])
   const Background = (
-    <div className="app-line-waves-bg" aria-hidden="true">
-      <LineWaves
-        speed={bgSpeed}
-        innerLineCount={32}
-        outerLineCount={36}
-        warpIntensity={1}
-        rotation={-45}
-        edgeFadeWidth={0}
-        colorCycleSpeed={1}
-        brightness={0.28}
-        color1={accentColor}
-        color2="#2F4BC0"
-        color3={accentColor}
-        enableMouseInteraction
-        mouseInfluence={2}
-      />
+    <div className="app-bg-static" aria-hidden="true">
+      <div className="app-bg-glow" />
+      <div className="app-bg-grid" />
     </div>
   )
 

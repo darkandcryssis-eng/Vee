@@ -218,7 +218,7 @@ export const useStore = create<KantState>()(
       disabledSources: [],
       pushEnabled: true,
       responseTemplates: RESPONSE_TEMPLATES,
-      accentColor: '#7c4dff',
+      accentColor: '#8b5cf6',
       appOpacity: 1,
       bgSpeed: 0.3,
 
@@ -588,7 +588,7 @@ export const useStore = create<KantState>()(
           disabledSources: [],
           pushEnabled: true,
           responseTemplates: RESPONSE_TEMPLATES,
-          accentColor: '#7c4dff',
+          accentColor: '#8b5cf6',
           appOpacity: 1,
           bgSpeed: 0.3,
           neuroChats: [],

@@ -47,6 +47,7 @@ export function subscriptionState(user: AuthUser | null | undefined) {
   const neuro = hasNeuroAccess(user)
   const userTier = user?.subscription?.tier ?? 'base'
   const tier = owner ? 'owner' : !active ? 'none' : userTier === 'pro' ? 'pro' : 'base'
+  const trial = !owner && active && user?.subscription?.source === 'trial'
   // Базовый тариф (радар, отклики, Арена, Маркет) — одна ссылка на все периоды.
   const plans = [
     { id: 'month', months: 1, price: 250, url: base },
@@ -65,6 +66,7 @@ export function subscriptionState(user: AuthUser | null | undefined) {
     owner,
     neuro,
     tier,
+    trial,
     until: user?.subscription?.until ?? 0,
     period: user?.subscription?.period ?? '',
     subscribeUrl: base,

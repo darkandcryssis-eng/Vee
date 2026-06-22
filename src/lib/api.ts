@@ -24,6 +24,7 @@ export interface SubscriptionState {
   owner: boolean
   neuro?: boolean
   tier?: 'owner' | 'pro' | 'base' | 'none'
+  trial?: boolean
   until: number
   period: string
   subscribeUrl: string

@@ -152,6 +152,7 @@ app.post('/api/auth/init', async (req: Request, res: Response) => {
 
   const user = updateDb((db) => {
     const index = db.users.findIndex((u) => u.telegramId === tgUser!.id)
+    const isNewUser = index < 0
     const next: AuthUser = {
       telegramId: tgUser!.id,
       username: tgUser!.username ?? existing?.username ?? '',
@@ -162,6 +163,18 @@ app.post('/api/auth/init', async (req: Request, res: Response) => {
       lastLoginAt: Date.now(),
       pin: index >= 0 ? db.users[index].pin ?? null : null,
       biometricEnabled: index >= 0 ? db.users[index].biometricEnabled : false,
+    }
+    // Новому пользователю — бесплатный пробный доступ на 3 дня (базовый тариф).
+    // Выдаётся только при САМОМ ПЕРВОМ создании записи, повторно не возобновляется.
+    if (isNewUser) {
+      next.subscription = {
+        active: true,
+        until: Date.now() + 3 * 24 * 60 * 60 * 1000,
+        period: 'trial',
+        tier: 'base',
+        source: 'trial',
+        updatedAt: Date.now(),
+      }
     }
     if (index >= 0) db.users[index] = { ...db.users[index], ...next }
     else db.users.push(next)
