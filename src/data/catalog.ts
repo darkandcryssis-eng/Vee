@@ -28,7 +28,7 @@ export const TIERS: Record<SkillTier, TierMeta> = {
     name: 'Мастер',
     tagline: 'Сложный монтаж: motion, VFX, 3D, цветокор, продакшн',
     minFairBudget: 12000,
-    color: '#7c4dff',
+    color: '#3b82f6',
   },
 }
 
@@ -82,7 +82,7 @@ export const EXCHANGES: Exchange[] = [
   { id: 'tg-vktvru', name: 'VKTV Работа', color: '#0ea5e9', short: 'TG', type: 'telegram', url: 'https://t.me/vktvru', parserSlug: 'vktvru' },
   { id: 'tg-cgfreelance', name: 'CG Freelance', color: '#06b6d4', short: 'CG', type: 'telegram', url: 'https://t.me/cgfreelance', parserSlug: 'cgfreelance' },
   { id: 'tg-prodjob', name: 'ProdJob', color: '#22c55e', short: 'PJ', type: 'telegram', url: 'https://t.me/prodjob', parserSlug: 'prodjob' },
-  { id: 'tg-montage', name: 'ru_montage_pins', color: '#a855f7', short: 'RM', type: 'telegram', url: 'https://t.me/ru_montage_pins', parserSlug: 'ru_montage_pins' },
+  { id: 'tg-montage', name: 'ru_montage_pins', color: '#38bdf8', short: 'RM', type: 'telegram', url: 'https://t.me/ru_montage_pins', parserSlug: 'ru_montage_pins' },
   { id: 'tg-cgworker', name: 'CG Worker', color: '#f472b6', short: 'CW', type: 'telegram', url: 'https://t.me/cg_worker', parserSlug: 'cg_worker' },
   { id: 'tg-motionhunter', name: 'Motion Hunter', color: '#fb7185', short: 'MH', type: 'telegram', url: 'https://t.me/motionhunter', parserSlug: 'motionhunter' },
   { id: 'tg-jetlag', name: 'JetLag Chat', color: '#38bdf8', short: 'JL', type: 'telegram', url: 'https://t.me/jetlagchat', parserSlug: 'jetlagchat' },
@@ -91,16 +91,16 @@ export const EXCHANGES: Exchange[] = [
   { id: 'tg-videojobs', name: 'Video Jobs', color: '#ef4444', short: 'VJ', type: 'telegram', url: 'https://t.me/videojobs', parserSlug: 'videojobs' },
   { id: 'tg-montagework', name: 'Montage Work', color: '#14b8a6', short: 'MW', type: 'telegram', url: 'https://t.me/montage_work', parserSlug: 'montage_work' },
   { id: 'tg-mediajobs', name: 'Media Jobs', color: '#eab308', short: 'MJ', type: 'telegram', url: 'https://t.me/mediajobs_ru', parserSlug: 'mediajobs_ru' },
-  { id: 'tg-videoorders', name: 'Video Orders', color: '#8b5cf6', short: 'VO', type: 'telegram', url: 'https://t.me/videoorders', parserSlug: 'videoorders' },
+  { id: 'tg-videoorders', name: 'Video Orders', color: '#f97316', short: 'VO', type: 'telegram', url: 'https://t.me/videoorders', parserSlug: 'videoorders' },
   { id: 'tg-searcheditor', name: 'Search Editor', color: '#60a5fa', short: 'SE', type: 'telegram', url: 'https://t.me/SearchEditorr', parserSlug: 'SearchEditorr' },
   { id: 'tg-pixeldesign', name: 'Pixel Design', color: '#34d399', short: 'PX', type: 'telegram', url: 'https://t.me/free_Design1', parserSlug: 'free_Design1' },
   { id: 'tg-getjob', name: 'GetJob', color: '#f59e0b', short: 'GJ', type: 'telegram', url: 'https://t.me/GetJob_videoedit', parserSlug: 'GetJob_videoedit' },
   { id: 'tg-reelstinder', name: 'Reels Tinder', color: '#fb7185', short: 'RT', type: 'telegram', url: 'https://t.me/reelsmaker_tinder', parserSlug: 'reelsmaker_tinder' },
-  { id: 'tg-panteon', name: 'Пантеон', color: '#a78bfa', short: 'PN', type: 'telegram', url: 'https://t.me/Panteon_WORK', parserSlug: 'Panteon_WORK' },
+  { id: 'tg-panteon', name: 'Пантеон', color: '#10b981', short: 'PN', type: 'telegram', url: 'https://t.me/Panteon_WORK', parserSlug: 'Panteon_WORK' },
   { id: 'tg-reelstavern', name: 'Таверна Reels', color: '#22d3ee', short: 'TR', type: 'telegram', url: 'https://t.me/vakansii_reelsmaker', parserSlug: 'vakansii_reelsmaker' },
   { id: 'fl', name: 'FL.ru', color: '#ff6a3d', short: 'FL', type: 'marketplace', url: 'https://fl.ru' },
   { id: 'freelanceru', name: 'Freelance.ru', color: '#2563eb', short: 'FR', type: 'marketplace', url: 'https://freelance.ru/task?q=&a=1&v=1&c%5B%5D=565' },
-  { id: 'kwork', name: 'Kwork', color: '#7c3aed', short: 'KW', type: 'marketplace', url: 'https://kwork.ru' },
+  { id: 'kwork', name: 'Kwork', color: '#2563eb', short: 'KW', type: 'marketplace', url: 'https://kwork.ru' },
 ]
 
 export const TELEGRAM_SOURCES = EXCHANGES.filter((e) => e.type === 'telegram')

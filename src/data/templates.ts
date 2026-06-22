@@ -162,7 +162,7 @@ export interface BgTheme {
 }
 
 export const BG_THEMES: BgTheme[] = [
-  { id: 'kant', name: 'KantHUB', accent: '#7c4dff', minLevel: 1 },
+  { id: 'kant', name: 'KantHUB', accent: '#3b82f6', minLevel: 1 },
   { id: 'aurora', name: 'Aurora', accent: '#22d3ee', minLevel: 3 },
   { id: 'ember', name: 'Ember', accent: '#fb7185', minLevel: 5 },
   { id: 'lime', name: 'Lime', accent: '#34d399', minLevel: 8 },

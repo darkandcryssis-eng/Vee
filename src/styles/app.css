@@ -21,8 +21,8 @@
   inset: 0;
   opacity: var(--bg-opacity, 1);
   background:
-    radial-gradient(80% 55% at 78% -8%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
-    radial-gradient(70% 50% at 10% 4%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 55%);
+    radial-gradient(70% 50% at 80% -10%, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%),
+    radial-gradient(60% 45% at 8% 2%, rgba(255, 255, 255, 0.025), transparent 55%);
 }
 .app-bg-grid {
   position: absolute;
@@ -518,9 +518,10 @@
 }
 .side-label {
   margin-bottom: 9px;
+  font-family: var(--font-mono);
   font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+  font-weight: 500;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--text-3);
 }
@@ -1097,7 +1098,7 @@
   padding: 28px 24px 24px;
   border-radius: 22px;
   background: rgba(20, 19, 28, 0.92);
-  border: 1px solid rgba(160, 120, 255, 0.28);
+  border: 1px solid var(--border-strong);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55), 0 0 50px var(--accent-glow);
   backdrop-filter: blur(16px);
   text-align: center;
