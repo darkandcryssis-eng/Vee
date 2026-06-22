@@ -21,3 +21,6 @@ release
 # Design skills reference (локально, не для сервера)
 awesome-design-skills-main
 _design-skills
+
+# Локальные бэкапы перед редизайном
+_backup-*

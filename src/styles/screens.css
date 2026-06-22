@@ -30,7 +30,7 @@
 }
 .modal-title {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.2;
   margin-top: 6px;
 }
@@ -123,7 +123,7 @@
   flex: 1;
   background: none;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-0);
 }
 .price-cur {
@@ -243,7 +243,7 @@
 }
 .risk-badge {
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 3px 10px;
   border-radius: 999px;
   color: #fff;
@@ -324,7 +324,7 @@
 .source-link-box span {
   color: var(--text-3);
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -364,7 +364,7 @@
 .template-setting label span {
   color: var(--text-3);
   font-size: 9.5px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -445,7 +445,7 @@
   padding: 24px 28px;
   border-radius: var(--radius-xl);
   background:
-    linear-gradient(130deg, rgba(8, 7, 13, 0.66) 0%, rgba(12, 10, 22, 0.55) 60%, color-mix(in srgb, var(--accent) 16%, rgba(12, 10, 22, 0.55)) 100%);
+    var(--surface);
   backdrop-filter: blur(var(--blur));
   -webkit-backdrop-filter: blur(var(--blur));
   border: 1px solid var(--glass-border);
@@ -476,7 +476,7 @@
   color: var(--text-1);
   text-align: center;
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .analytics-head-grid b {
   font-size: 23px;
@@ -530,13 +530,13 @@
 }
 .saved-num {
   font-size: 21px;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--text-0);
 }
 .saved-source {
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .saved-remove {
   margin-left: auto;
@@ -545,7 +545,7 @@
   color: var(--text-2);
   background: rgba(255, 255, 255, 0.05);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .saved-remove:hover {
   color: var(--red);
@@ -570,7 +570,7 @@
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-1);
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .saved-field {
   display: grid;
@@ -579,7 +579,7 @@
 .saved-field span {
   color: var(--text-3);
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -619,7 +619,7 @@
   color: var(--text-2);
   background: rgba(255, 255, 255, 0.05);
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
 }
 .later-toggle.on {
   color: var(--accent-2);
@@ -685,7 +685,7 @@
   margin-top: 8px;
   color: var(--text-3);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
 }
 .rank-list {
@@ -712,7 +712,7 @@
 }
 .rank-row span {
   font-size: 14px;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--text-1);
 }
 .rank-row b {
@@ -722,7 +722,7 @@
   font-style: normal;
   color: var(--text-2);
   font-size: 12px;
-  font-weight: 900;
+  font-weight: 700;
 }
 .rank-row i {
   position: absolute;
@@ -743,7 +743,7 @@
 .niche-item span {
   display: block;
   font-size: 20px;
-  font-weight: 900;
+  font-weight: 700;
   color: var(--accent-2);
 }
 .niche-item b {
@@ -755,7 +755,7 @@
   color: var(--text-3);
   font-size: 11px;
   font-style: normal;
-  font-weight: 800;
+  font-weight: 700;
 }
 
 /* ===== TOOLS ===== */
@@ -765,7 +765,7 @@
   padding: 22px 26px;
   border-radius: var(--radius-xl);
   background:
-    linear-gradient(130deg, rgba(8, 7, 13, 0.66) 0%, rgba(12, 10, 22, 0.55) 60%, color-mix(in srgb, var(--accent) 16%, rgba(12, 10, 22, 0.55)) 100%);
+    var(--surface);
   backdrop-filter: blur(var(--blur));
   -webkit-backdrop-filter: blur(var(--blur));
   border: 1px solid var(--glass-border);
@@ -803,7 +803,7 @@
 }
 .tool-num {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-1);
 }
 .tool-orb {
@@ -837,7 +837,7 @@
 .tool-title {
   display: block;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.04em;
   white-space: pre-line;
   line-height: 1.15;
@@ -920,7 +920,7 @@
 }
 .fx-cat-num {
   font-size: 18px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .fx-cat-name {
   font-size: 12px;
@@ -1030,7 +1030,7 @@
 }
 .xp-lvl {
   font-size: 36px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 .xp-lvl-lbl {
@@ -1086,7 +1086,7 @@
 }
 .mini-stat b {
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .mini-stat span {
   font-size: 11px;
@@ -1129,7 +1129,7 @@
   background: var(--surface-2);
   border: 1px solid var(--border);
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .ach-toggle:hover {
   color: #fff;
@@ -1210,7 +1210,7 @@
 }
 .lb-pos {
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--text-3);
   text-align: center;
 }
@@ -1223,7 +1223,7 @@
   width: 34px;
   height: 34px;
   border-radius: 10px;
-  font-weight: 800;
+  font-weight: 700;
   color: #fff;
   background: var(--tc, var(--accent));
 }
@@ -1245,7 +1245,7 @@
 }
 .lb-xp {
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .lb-lvl {
   font-size: 11px;
@@ -1282,7 +1282,7 @@
   height: 56px;
   border-radius: 16px;
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
   color: #fff;
   background: linear-gradient(135deg, var(--tc), color-mix(in srgb, var(--tc) 50%, #000));
   box-shadow: 0 0 20px color-mix(in srgb, var(--tc) 40%, transparent);
@@ -1358,7 +1358,7 @@
 }
 .prof-act-title {
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   margin-top: 6px;
 }
 .prof-act-sub {
@@ -1488,7 +1488,7 @@
 }
 .sub-plate-meta b {
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1;
 }
 .sub-plate-meta span {
@@ -1538,7 +1538,7 @@
 .ai-pro-tag {
   flex: 0 0 auto;
   font-size: 11px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 4px 10px;
   border-radius: 999px;
   color: var(--accent-ink, #fff);
@@ -1578,7 +1578,7 @@
 .prof-act-stats b {
   display: block;
   font-size: 22px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .prof-act-stats span {
   font-size: 11px;
@@ -1751,7 +1751,7 @@
 .settings-controls span {
   color: var(--text-3);
   font-size: 10px;
-  font-weight: 900;
+  font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
 }
@@ -2076,7 +2076,7 @@
 }
 .admin-stat b {
   font-size: 24px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .admin-stat span {
   font-size: 12px;
@@ -2252,7 +2252,7 @@
 }
 .arena-complete-head b {
   font-size: 30px;
-  font-weight: 800;
+  font-weight: 700;
 }
 .arena-complete-head span {
   color: var(--text-2);
@@ -2463,7 +2463,7 @@
 .market-price b {
   display: block;
   font-size: 20px;
-  font-weight: 800;
+  font-weight: 700;
   white-space: nowrap;
 }
 .market-price span {
@@ -2475,7 +2475,7 @@
   border-radius: 999px;
   background: var(--accent-soft);
   color: var(--accent-2);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 13px;
 }
 .market-desc {
@@ -2507,7 +2507,7 @@
   border-radius: 8px;
   background: linear-gradient(135deg, var(--accent-2), var(--accent));
   color: var(--accent-ink, #fff);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 13px;
 }
 .market-remove {
@@ -2569,7 +2569,7 @@
   border-radius: 8px;
   background: linear-gradient(135deg, var(--accent-2), var(--accent));
   color: var(--accent-ink, #fff);
-  font-weight: 800;
+  font-weight: 700;
   font-size: 12.5px;
 }
 .arena-resp-undo {
@@ -2965,7 +2965,7 @@
 }
 .neuro-greeting {
   font-size: 34px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   margin: 0;
 }
@@ -3370,7 +3370,7 @@
   align-items: center;
   gap: 4px;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
   padding: 2px 8px;
   border-radius: 999px;
   color: var(--accent-ink, #fff);
@@ -3474,7 +3474,7 @@
 }
 .tut-title {
   font-size: 30px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: -0.02em;
   line-height: 1.1;
   margin: 6px 0 16px;

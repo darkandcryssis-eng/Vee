@@ -1,72 +1,75 @@
 :root {
-  /* ---- KANT SYSTEM palette (по скиллам Sleek / Premium: чистые поверхности, фиолетовый акцент) ---- */
-  --bg-0: #060509;
-  --bg-1: #0a0810;
-  --bg-2: #100d18;
-  --surface: #131119;
-  --surface-2: #1a1722;
-  --surface-3: #241f30;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(160, 130, 255, 0.28);
+  /* ===== KANT SYSTEM — airy minimal (скиллы: Spacious · Elegant · Bento · Sleek) ===== */
+  /* Нейтральная тёмная база, без лишнего фиолетового подтона — чисто и «дорого». */
+  --bg-0: #0a0a0c;
+  --bg-1: #0e0e12;
+  --bg-2: #131318;
+  --surface: #141418;
+  --surface-2: #1c1c22;
+  --surface-3: #26262e;
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.12);
 
-  --text-0: #f5f3fb;
-  --text-1: #c9c5d8;
-  --text-2: #9d99ad;
-  --text-3: #6c6880;
-  --text-dim: #b3afc4;
+  --text-0: #f4f4f7;
+  --text-1: #bdbdc7;
+  --text-2: #8b8b98;
+  --text-3: #5e5e6b;
+  --text-dim: #adadba;
 
-  /* Акцент — фиолетовый secondary из скиллов (#8B5CF6). Переопределяется выбором пользователя. */
+  /* Сдержанный фиолетовый акцент (#8B5CF6 из скиллов). */
   --accent: #8b5cf6;
   --accent-2: #a78bfa;
-  --accent-soft: rgba(139, 92, 246, 0.16);
-  --accent-glow: rgba(139, 92, 246, 0.4);
+  --accent-soft: rgba(139, 92, 246, 0.14);
+  --accent-glow: rgba(139, 92, 246, 0.32);
 
-  /* Семантика — токены success/warning/danger из скиллов, чуть осветлены под тёмный фон (контраст AA). */
+  /* Семантика — токены скиллов, осветлены под тёмный фон (контраст AA). */
   --green: #22c55e;
-  --green-soft: rgba(34, 197, 94, 0.14);
+  --green-soft: rgba(34, 197, 94, 0.13);
   --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.14);
+  --amber-soft: rgba(245, 158, 11, 0.13);
   --red: #ef4444;
-  --red-soft: rgba(239, 68, 68, 0.14);
+  --red-soft: rgba(239, 68, 68, 0.13);
   --cyan: #38bdf8;
-  --cyan-soft: rgba(56, 189, 248, 0.14);
+  --cyan-soft: rgba(56, 189, 248, 0.13);
 
-  /* Радиусы по скиллам: sm 4 / md 8, мягко расширены для карточек. */
-  --radius-sm: 6px;
-  --radius: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 14px;
+  /* Радиусы: мягкие (bento), контролы 10 / карточки 16-20. */
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 20px;
 
-  /* Сетка отступов 8pt (4/8/12/16/24/32). */
+  /* Сетка отступов 8pt. */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
+  --sp-5: 20px;
   --sp-6: 24px;
   --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
 
-  /* Типографическая шкала (Premium: 12/14/16/18/24/30/36). */
+  /* Типошкала (Elegant/Spacious): 12/14/16/18/24/32/40. */
   --fs-xs: 12px;
   --fs-sm: 14px;
   --fs-md: 16px;
   --fs-lg: 18px;
   --fs-xl: 24px;
-  --fs-2xl: 30px;
-  --fs-3xl: 36px;
+  --fs-2xl: 32px;
+  --fs-3xl: 40px;
 
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  /* Тонкие, многослойные тени (Sleek: subtle interactions). */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-  --shadow-md: 0 6px 20px rgba(0, 0, 0, 0.32);
-  --shadow-soft: 0 12px 36px rgba(0, 0, 0, 0.4);
-  --shadow-glow: 0 0 32px var(--accent-glow);
+  /* Тонкие, мягкие тени (Sleek: subtle interactions). */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
+  --shadow-soft: 0 16px 48px rgba(0, 0, 0, 0.36);
+  --shadow-glow: 0 0 28px var(--accent-glow);
 
-  /* ---- Glass (используется точечно, без «нейро-перегруза») ---- */
-  --glass: rgba(255, 255, 255, 0.04);
-  --glass-strong: rgba(255, 255, 255, 0.06);
-  --glass-border: rgba(255, 255, 255, 0.08);
+  --glass: rgba(255, 255, 255, 0.035);
+  --glass-strong: rgba(255, 255, 255, 0.055);
+  --glass-border: rgba(255, 255, 255, 0.07);
   --blur: 14px;
   --blur-sm: 10px;
 
@@ -87,10 +90,15 @@ body,
 
 body {
   font-family: var(--font);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  line-height: 1.6;
+  letter-spacing: -0.005em;
   background: var(--bg-0);
   color: var(--text-0);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   user-select: none;
 }
 
@@ -151,20 +159,18 @@ textarea {
 }
 
 .display-title {
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 0.98;
-  letter-spacing: 0;
+  font-size: clamp(32px, 5vw, 44px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.025em;
 }
 .display-title em {
   display: block;
-  font-style: italic;
-  font-weight: 600;
-  font-size: 30px;
-  background: linear-gradient(90deg, var(--accent-2), var(--accent));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
+  font-style: normal;
+  font-weight: 400;
+  font-size: clamp(22px, 3.4vw, 30px);
+  letter-spacing: -0.02em;
+  color: var(--text-2);
 }
 
 /* ---- Utility ---- */
