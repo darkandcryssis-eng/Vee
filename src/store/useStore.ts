@@ -218,7 +218,7 @@ export const useStore = create<KantState>()(
       disabledSources: [],
       pushEnabled: true,
       responseTemplates: RESPONSE_TEMPLATES,
-      accentColor: '#8b5cf6',
+      accentColor: '#3b82f6',
       appOpacity: 1,
       bgSpeed: 0.3,
 
@@ -588,7 +588,7 @@ export const useStore = create<KantState>()(
           disabledSources: [],
           pushEnabled: true,
           responseTemplates: RESPONSE_TEMPLATES,
-          accentColor: '#8b5cf6',
+          accentColor: '#3b82f6',
           appOpacity: 1,
           bgSpeed: 0.3,
           neuroChats: [],
@@ -625,6 +625,12 @@ export const useStore = create<KantState>()(
           ? state.discoveredOrders.map((o) => ({ ...o, tier: mapTier((o as Order).tier as string) }))
           : state.discoveredOrders
         void discoveredOrders
+        // Миграция акцента: старые дефолтные фиолетовые → новый синий (#3B82F6 по дизайн-скиллам).
+        // Если пользователь выбрал свой цвет — он сохраняется.
+        const legacyAccents = ['#7c4dff', '#8b5cf6']
+        const accentColor = legacyAccents.includes((state.accentColor ?? '').toLowerCase())
+          ? '#3b82f6'
+          : state.accentColor ?? '#3b82f6'
         return {
           ...state,
           banned: false,
@@ -635,6 +641,7 @@ export const useStore = create<KantState>()(
           launchLog,
           profile,
           feedFilters,
+          accentColor,
           // v7: чистим кэш ленты разово — чтобы ранее отфильтрованный мусор (резюме/реклама) исчез сразу.
           discoveredOrders: [],
           ordersSyncStatus: state.ordersSyncStatus ?? 'idle',

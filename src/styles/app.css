@@ -108,13 +108,13 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--accent-ink, #fff);
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 4px 14px var(--accent-glow);
-  transition: transform 0.14s ease, box-shadow 0.22s ease, opacity 0.2s;
+  background: var(--accent);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.14s ease, background 0.18s ease, opacity 0.2s;
 }
 .btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 22px var(--accent-glow);
+  background: var(--accent-2);
 }
 .btn-primary:disabled {
   opacity: 0.4;
@@ -973,12 +973,13 @@
   font-size: 12.5px;
   font-weight: 700;
   color: var(--accent-ink, #fff);
-  background: linear-gradient(135deg, var(--accent-2), var(--accent));
-  box-shadow: 0 4px 14px var(--accent-glow);
-  transition: transform 0.12s;
+  background: var(--accent);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.12s, background 0.18s;
 }
 .oc-respond:hover {
   transform: translateY(-1px);
+  background: var(--accent-2);
 }
 .oc-respond.done {
   background: var(--green-soft);
