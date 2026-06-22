@@ -94,9 +94,9 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
           })
 
     list.sort((a, b) => {
-      if (sort === 'new') return orderAgeMinutes(a) - orderAgeMinutes(b)
-      if (sort === 'budget') return b.budget - a.budget
-      return orderScore(b) - orderScore(a)
+      if (sort === 'new') return orderAgeMinutes(a) - orderAgeMinutes(b) || (a.id < b.id ? -1 : 1)
+      if (sort === 'budget') return b.budget - a.budget || (a.id < b.id ? -1 : 1)
+      return orderScore(b) - orderScore(a) || (a.id < b.id ? -1 : 1)
     })
     return list
   }, [baseOrders, sourceFilter, sort])

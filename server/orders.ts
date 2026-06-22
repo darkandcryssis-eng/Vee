@@ -4,7 +4,7 @@
 import { withProxy } from './net'
 import { fetchKworkProjects, kworkConfigured, type KworkProject } from './kwork'
 import { NEURO_FILTER } from './config'
-import { classifyJunkOrders } from './neuro'
+import { analyzeOrdersAI } from './neuro'
 
 export type SkillTier = 'novice' | 'master'
 export type OrderLanguage = 'ru' | 'en'
@@ -91,9 +91,8 @@ const TG_SOURCES: ParserSource[] = [
   { id: 'tg-reelstavern', name: 'Таверна Reels', short: 'TR', color: '#22d3ee', slug: 'vakansii_reelsmaker', channelUrl: 'https://t.me/vakansii_reelsmaker', kind: 'group', seedPostId: 4000, scanCount: 90 },
 ]
 
-const RSS_SOURCES: ParserSource[] = [
-  { id: 'fl', name: 'FL.ru', short: 'FL', color: '#ff6a3d', channelUrl: 'https://fl.ru', feedUrl: 'https://www.fl.ru/rss/all.xml' },
-]
+// FL.ru отключён: на бирже для отклика нужен платный PRO-аккаунт, обойти нельзя — не показываем такие заказы.
+const RSS_SOURCES: ParserSource[] = []
 
 const HTML_SOURCES: ParserSource[] = [
   {
@@ -897,14 +896,24 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
     .sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo)
     .slice(0, 1000)
 
-  // Доп. слой: LLM-фильтр мусора (резюме/реклама/портфолио). Включается флагом NEURO_FILTER.
-  // Каждый заказ оценивается один раз (кэш в neuro.ts), новые — пачкой с лимитом, чтобы беречь токены.
+  // Доп. слой: LLM анализ заказов — отсев мусора (резюме/реклама/портфолио) + рекомендованная цена.
+  // Включается флагом NEURO_FILTER. Каждый заказ оценивается один раз (кэш в neuro.ts),
+  // новые — пачкой с лимитом, чтобы беречь токены.
   if (NEURO_FILTER) {
     try {
-      const junk = await classifyJunkOrders(
+      const verdicts = await analyzeOrdersAI(
         result.map((o) => ({ id: o.id, title: o.title, description: o.description })),
       )
-      if (junk.size) result = result.filter((o) => !junk.has(o.id))
+      if (verdicts.size) {
+        result = result.filter((o) => {
+          const v = verdicts.get(o.id)
+          if (!v) return true // ещё не оценён — оставляем
+          if (!v.job) return false // мусор — убираем
+          // Рекомендованная цена от ИИ → в marketFloor (используется в «рекомендовано»).
+          if (v.price > 0) o.marketFloor = Math.round(v.price / 100) * 100
+          return true
+        })
+      }
     } catch {
       // ошибка LLM — оставляем результат keyword-фильтра как есть
     }

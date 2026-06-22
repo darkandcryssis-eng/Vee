@@ -95,13 +95,9 @@ export default function ResponseModal({ order, onClose }: { order: Order; onClos
     } catch {
       // буфер недоступен — всё равно открываем цель
     }
-    // TG-заказ с контактом заказчика → открываем личный чат @username (вставить и отправить).
-    // Иначе (биржа или пост без контакта) → открываем страницу заказа.
-    if (contactUser) {
-      openExternal(`https://t.me/${contactUser}`)
-    } else {
-      openExternal(order.url)
-    }
+    // Открываем РОВНО пост/страницу этого заказа (а не угаданный из текста контакт —
+    // из-за этого раньше мог открыться чужой канал/вакансия).
+    openExternal(order.url)
     onClose()
   }
 
@@ -231,8 +227,8 @@ export default function ResponseModal({ order, onClose }: { order: Order; onClos
           <div className="modal-foot-send">
             <span className="send-hint">
               {contactUser
-                ? `Откроется чат @${contactUser} — текст уже скопирован, вставь и отправь`
-                : 'Текст скопируется, заказ откроется — вставь и отправь'}
+                ? `Текст скопирован. Откроется пост заказа — там контакт @${contactUser}, вставь и отправь`
+                : 'Текст скопирован — откроется заказ, вставь и отправь'}
             </span>
             <button className="btn-primary" onClick={submit} disabled={isInvalidPrice}>
               <IconBolt width={16} height={16} />

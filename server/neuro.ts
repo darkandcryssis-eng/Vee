@@ -72,55 +72,61 @@ export const NEURO_CLIENT_COACH_SYSTEM = `${NEURO_CLIENT_SYSTEM}
 Разбор обязательно НАЧИНАЙ со слова «СТОП» на отдельной первой строке. Дальше кратко по-русски: 1) что именно было слабо; 2) почему это плохо; 3) как ответить лучше (короткий пример удачной формулировки). В конце добавь строку: «Попробуй ответить заново 👇».
 Если ответ монтажёра нормальный — продолжай диалог обычно, в роли заказчика, БЕЗ слова СТОП и без разбора.`
 
-// ---- LLM-фильтр заказов (опционально, с кэшем вердиктов) ----
-const verdictCache = new Map<string, boolean>() // id -> isJob (true = настоящий заказ)
+// ---- LLM-анализ заказов: мусор + рекомендованная цена (опционально, с кэшем) ----
+interface OrderVerdict {
+  job: boolean
+  price: number // рекомендованная цена в ₽ (0 — если мусор/не определено)
+}
+const verdictCache = new Map<string, OrderVerdict>()
 
 /**
- * Классифицирует заказы через LLM: настоящий заказ или мусор (резюме/реклама/портфолио/оффтоп).
- * Возвращает Set id, которые НУЖНО ОТСЕЯТЬ. Каждый id оценивается один раз (кэш).
- * batchLimit ограничивает число новых оценок за вызов (экономия токенов).
+ * За один батч-запрос LLM решает по каждому заказу: мусор это или реальный заказ,
+ * и какую цену рекомендовать. Кэшируется по id (каждый заказ оценивается один раз),
+ * новые — пачками с лимитом, чтобы беречь токены.
+ * Возвращает Map id -> { job, price }.
  */
-export async function classifyJunkOrders(
+export async function analyzeOrdersAI(
   orders: { id: string; title: string; description: string }[],
   batchLimit = 40,
-): Promise<Set<string>> {
-  const junk = new Set<string>()
-  if (!neuroConfigured()) return junk
+): Promise<Map<string, OrderVerdict>> {
+  const out = new Map<string, OrderVerdict>()
+  if (!neuroConfigured()) return out
 
-  // Применяем кэш и собираем «новые» для оценки.
   const fresh: typeof orders = []
   for (const order of orders) {
-    if (verdictCache.has(order.id)) {
-      if (verdictCache.get(order.id) === false) junk.add(order.id)
-    } else {
-      fresh.push(order)
-    }
+    const cached = verdictCache.get(order.id)
+    if (cached) out.set(order.id, cached)
+    else fresh.push(order)
   }
   const toJudge = fresh.slice(0, batchLimit)
-  if (!toJudge.length) return junk
+  if (!toJudge.length) return out
 
   const BATCH = 12
   for (let i = 0; i < toJudge.length; i += BATCH) {
     const batch = toJudge.slice(i, i + BATCH)
     const list = batch
-      .map((o, idx) => `${idx + 1}. ${(o.title + ' — ' + o.description).replace(/\s+/g, ' ').slice(0, 220)}`)
+      .map((o, idx) => `${idx + 1}. ${(o.title + ' — ' + o.description).replace(/\s+/g, ' ').slice(0, 240)}`)
       .join('\n')
     const prompt =
-      `Ты фильтр заказов по видеомонтажу. Для каждого пункта реши: это РЕАЛЬНЫЙ ЗАКАЗ от клиента (нужен исполнитель) — "1", ` +
-      `или МУСОР (резюме/портфолио исполнителя, реклама, обучение, вакансия не по монтажу, объявление-предупреждение, оффтоп) — "0".\n` +
-      `Ответь ТОЛЬКО строкой цифр через запятую, по порядку, без пояснений. Пример: 1,0,1,1,0\n\n${list}`
-    const reply = await neuroChat([{ role: 'user', content: prompt }], { temperature: 0, maxTokens: 120 })
+      `Ты оцениваешь заказы по видеомонтажу. Для каждого пункта ответь одним значением:\n` +
+      `— "0", если это НЕ реальный заказ от клиента (резюме/портфолио исполнителя, реклама, обучение, вакансия не по монтажу, объявление-предупреждение, оффтоп);\n` +
+      `— иначе ЦЕЛОЕ число — рекомендуемую цену в рублях, которую монтажёру стоит запросить за эту работу, исходя из объёма, сложности и рынка РФ (обычно 1500–60000).\n` +
+      `Ответь ТОЛЬКО значениями через запятую по порядку, без пояснений. Пример: 0,8000,5000,0,15000\n\n${list}`
+    const reply = await neuroChat([{ role: 'user', content: prompt }], { temperature: 0, maxTokens: 200 })
     if (!reply) continue
-    const verdicts = reply.match(/[01]/g) ?? []
+    const tokens = reply.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)
     batch.forEach((order, idx) => {
-      const v = verdicts[idx]
-      if (v === undefined) return // нет ответа по пункту — не трогаем (оставляем как есть)
-      const isJob = v === '1'
-      verdictCache.set(order.id, isJob)
-      if (!isJob) junk.add(order.id)
+      const raw = tokens[idx]
+      if (raw === undefined) return
+      const num = Number(raw.replace(/[^\d]/g, ''))
+      const isJunk = raw === '0' || num === 0
+      const verdict: OrderVerdict = isJunk
+        ? { job: false, price: 0 }
+        : { job: true, price: Number.isFinite(num) ? Math.min(2_000_000, Math.max(500, num)) : 0 }
+      verdictCache.set(order.id, verdict)
+      out.set(order.id, verdict)
     })
   }
-  // Не даём кэшу расти бесконечно.
   if (verdictCache.size > 4000) {
     const extra = verdictCache.size - 3000
     let n = 0
@@ -129,5 +135,5 @@ export async function classifyJunkOrders(
       if (++n >= extra) break
     }
   }
-  return junk
+  return out
 }
