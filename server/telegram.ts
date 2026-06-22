@@ -439,16 +439,21 @@ export async function notifyUsersAboutFreshOrders(orders: BackendOrder[]) {
   const recipients = db.users.filter((user) => user.pushEnabled !== false && hasActiveSubscription(user))
   if (!recipients.length) return
   const pushed = new Set(db.pushedOrderIds)
-  const fresh = orders.filter((order) => !pushed.has(order.id) && order.postedMinutesAgo <= 360).slice(0, 4)
+  const fresh = orders.filter((order) => !pushed.has(order.id) && order.postedMinutesAgo <= 360).slice(0, 8)
   if (!fresh.length) return
   await Promise.allSettled(
-    recipients.map((user) =>
-      tgApi('sendMessage', {
+    recipients.map((user) => {
+      // PRO-фильтр по нишам: если заданы — шлём только заказы выбранных категорий.
+      const niches = Array.isArray(user.notifyNiches) ? user.notifyNiches : []
+      const forUser = niches.length ? fresh.filter((o) => niches.includes(o.niche)) : fresh
+      const top = forUser.slice(0, 4)
+      if (!top.length) return Promise.resolve(null)
+      return tgApi('sendMessage', {
         chat_id: user.chatId,
-        text: `Появились новые заказы.\n\n${formatOrderDigest(fresh)}`,
+        text: `Появились новые заказы.\n\n${formatOrderDigest(top)}`,
         reply_markup: miniAppKeyboard(),
-      }),
-    ),
+      })
+    }),
   )
   writeDb({ ...readDb(), pushedOrderIds: [...fresh.map((order) => order.id), ...db.pushedOrderIds].slice(0, 500) })
 }

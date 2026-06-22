@@ -13,6 +13,13 @@ import {
 export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'neuro' | 'profile' | 'admin'
 export type SavedOrderStatus = 'saved' | 'review' | 'responded' | 'waiting' | 'won' | 'archived'
 
+/** Сообщение в истории «Нейро» (хранится локально у пользователя). */
+export interface NeuroMsg {
+  role: 'user' | 'assistant'
+  content: string
+  hidden?: boolean
+}
+
 export interface FeedFilters {
   mode: 'all' | 'saved'
   sourceFilter: string
@@ -106,6 +113,12 @@ interface KantState {
   appOpacity: number
   bgSpeed: number
 
+  // neuro
+  neuroHistory: { client: NeuroMsg[]; chat: NeuroMsg[] }
+
+  // onboarding/tutorial
+  tutorialSeen: boolean
+
   // ui
   screen: Screen
   toast: { id: number; text: string; kind: 'xp' | 'achievement' | 'warn' | 'ban' } | null
@@ -130,6 +143,9 @@ interface KantState {
   setAccentColor: (color: string) => void
   setAppOpacity: (opacity: number) => void
   setBgSpeed: (speed: number) => void
+  setNeuroHistory: (mode: 'client' | 'chat', messages: NeuroMsg[]) => void
+  clearNeuroHistory: (mode: 'client' | 'chat') => void
+  setTutorialSeen: (seen: boolean) => void
   clearNewOrders: () => void
   addXp: (amount: number, reason?: string) => void
   registerDailyActivity: () => void
@@ -192,6 +208,9 @@ export const useStore = create<KantState>()(
       accentColor: '#7c4dff',
       appOpacity: 1,
       bgSpeed: 0.3,
+
+      neuroHistory: { client: [], chat: [] },
+      tutorialSeen: false,
 
       screen: 'orders',
       toast: null,
@@ -385,6 +404,10 @@ export const useStore = create<KantState>()(
       setAccentColor: (accentColor) => set({ accentColor }),
       setAppOpacity: (appOpacity) => set({ appOpacity: Math.min(1, Math.max(0, appOpacity)) }),
       setBgSpeed: (bgSpeed) => set({ bgSpeed: Math.min(2, Math.max(0, bgSpeed)) }),
+      setNeuroHistory: (mode, messages) =>
+        set((s) => ({ neuroHistory: { ...s.neuroHistory, [mode]: messages.slice(-40) } })),
+      clearNeuroHistory: (mode) => set((s) => ({ neuroHistory: { ...s.neuroHistory, [mode]: [] } })),
+      setTutorialSeen: (tutorialSeen) => set({ tutorialSeen }),
       clearNewOrders: () => set({ newOrdersCount: 0 }),
 
       updateResponseTemplate: (id, patch) =>
@@ -516,6 +539,8 @@ export const useStore = create<KantState>()(
           accentColor: '#7c4dff',
           appOpacity: 1,
           bgSpeed: 0.3,
+          neuroHistory: { client: [], chat: [] },
+          tutorialSeen: false,
           screen: 'orders',
           toast: null,
         }),

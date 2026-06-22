@@ -1,20 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import { neuroChat, fetchMe, type NeuroMessage, type SubscriptionState } from '@/lib/api'
-import { useStore } from '@/store/useStore'
+import { useStore, type NeuroMsg } from '@/store/useStore'
 import { IconSparkle, IconBolt, IconShield, IconFx, IconChart, IconCatLogo, IconStar } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
-import { openExternal } from '@/lib/openExternal'
+import { openExternal, handleExternalClick } from '@/lib/openExternal'
 
 type Mode = 'client' | 'chat'
-interface UiMessage extends NeuroMessage {
-  hidden?: boolean
-}
 
-/** Маскот: используем загруженную картинку /assets/neuro-cat.png, при отсутствии — рисованный SVG-котик. */
+/** Маскот: загруженная картинка /assets/neuro-cat.png, при отсутствии — рисованный SVG-котик. */
 function Mascot() {
   const [err, setErr] = useState(false)
   if (err) return <IconCatLogo width={44} height={44} />
   return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="KantHUB" onError={() => setErr(true)} />
+}
+
+const URL_RE = /(https?:\/\/[^\s]+)/g
+/** Рендерит текст с кликабельными ссылками (открываются через Telegram). */
+function renderContent(text: string) {
+  const parts = text.split(URL_RE)
+  return parts.map((part, i) => {
+    if (URL_RE.test(part)) {
+      const url = part.replace(/[.,;:)]+$/, '')
+      return (
+        <a key={i} href={url} className="neuro-link" onClick={handleExternalClick(url)} target="_blank" rel="noreferrer">
+          {url}
+        </a>
+      )
+    }
+    return <span key={i}>{part}</span>
+  })
 }
 
 interface Suggest {
@@ -42,11 +56,14 @@ const SUGGESTS: Record<Mode, Suggest[]> = {
 export default function NeuroScreen() {
   const profile = useStore((s) => s.profile)
   const name = profile.name || profile.handle || 'монтажёр'
+  const neuroHistory = useStore((s) => s.neuroHistory)
+  const setNeuroHistory = useStore((s) => s.setNeuroHistory)
+  const clearNeuroHistory = useStore((s) => s.clearNeuroHistory)
+
   const [sub, setSub] = useState<SubscriptionState | null>(null)
   const [subLoading, setSubLoading] = useState(true)
   const [mode, setMode] = useState<Mode>('client')
   const [stopMode, setStopMode] = useState(false)
-  const [messages, setMessages] = useState<Record<Mode, UiMessage[]>>({ client: [], chat: [] })
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -59,7 +76,7 @@ export default function NeuroScreen() {
     })
   }, [])
 
-  const list = messages[mode]
+  const list = neuroHistory[mode]
   const visible = list.filter((m) => !m.hidden)
   const started = visible.length > 0 || (busy && list.length > 0)
 
@@ -72,15 +89,15 @@ export default function NeuroScreen() {
     if (!content || busy) return
     haptic('light')
     setError('')
-    const next: UiMessage[] = [...list, { role: 'user', content, hidden }]
-    setMessages((m) => ({ ...m, [mode]: next }))
+    const next: NeuroMsg[] = [...list, { role: 'user', content, hidden }]
+    setNeuroHistory(mode, next)
     setInput('')
     setBusy(true)
     const payload: NeuroMessage[] = next.map((m) => ({ role: m.role, content: m.content }))
     const res = await neuroChat(mode, payload, mode === 'client' && stopMode)
     setBusy(false)
     if (res.ok && res.reply) {
-      setMessages((m) => ({ ...m, [mode]: [...next, { role: 'assistant', content: res.reply! }] }))
+      setNeuroHistory(mode, [...next, { role: 'assistant', content: res.reply }])
     } else {
       setError(
         res.error === 'neuro_not_configured'
@@ -132,11 +149,16 @@ export default function NeuroScreen() {
     <div className="screen neuro-screen">
       {started ? (
         <div className="neuro-chat" ref={scrollRef}>
+          <div className="neuro-chat-top">
+            <button className="neuro-clear" onClick={() => { haptic('light'); clearNeuroHistory(mode) }}>
+              Очистить
+            </button>
+          </div>
           {visible.map((m, i) => {
             const isCoach = m.role === 'assistant' && /^\s*стоп\b/i.test(m.content)
             return (
               <div key={i} className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
-                {m.content}
+                {m.role === 'assistant' ? renderContent(m.content) : m.content}
               </div>
             )
           })}

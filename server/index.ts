@@ -559,6 +559,30 @@ app.delete('/api/market/:id', requireSession(2), (req: AuthedRequest, res: Respo
   res.json({ ok: removed, error: removed ? undefined : 'not_found_or_forbidden' })
 })
 
+// ---- Настройки уведомлений по нишам (выбор категорий — PRO) ----
+const NOTIFY_NICHES = ['Reels / Shorts', 'YouTube', 'Motion Design', 'Wedding', 'Gaming', 'Subtitles', 'Video Editing']
+
+app.get('/api/notify-prefs', requireSession(2), requireSubscription, (req: AuthedRequest, res: Response) => {
+  const u = req.authUser!
+  res.json({
+    ok: true,
+    pushEnabled: u.pushEnabled !== false,
+    niches: Array.isArray(u.notifyNiches) ? u.notifyNiches : [],
+    available: NOTIFY_NICHES,
+    pro: hasNeuroAccess(u),
+  })
+})
+
+app.post('/api/notify-prefs', requireSession(2), requireNeuro, (req: AuthedRequest, res: Response) => {
+  const raw = Array.isArray(req.body?.niches) ? req.body.niches : []
+  const niches = raw.map((n: unknown) => String(n)).filter((n: string) => NOTIFY_NICHES.includes(n))
+  updateDb((db) => {
+    const item = db.users.find((u) => u.telegramId === req.authUser!.telegramId)
+    if (item) item.notifyNiches = niches
+  })
+  res.json({ ok: true, niches })
+})
+
 app.get('/api/status', async (_req: Request, res: Response) => {
   res.json({
     ok: true,

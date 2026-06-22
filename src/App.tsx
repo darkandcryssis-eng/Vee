@@ -16,6 +16,7 @@ import ProfileScreen from '@/screens/Profile'
 import AdminScreen from '@/screens/Admin'
 import Lock from '@/screens/Lock'
 import Paywall from '@/screens/Paywall'
+import Tutorial from '@/screens/Tutorial'
 import ResponseModal from '@/components/ResponseModal'
 import { parseLiveOrders } from '@/lib/liveBackend'
 import { authInit, type SecurityState, type SubscriptionState } from '@/lib/api'
@@ -65,6 +66,8 @@ export default function App() {
   const registerDailyActivity = useStore((s) => s.registerDailyActivity)
   const registerLaunch = useStore((s) => s.registerLaunch)
   const addActiveTime = useStore((s) => s.addActiveTime)
+  const tutorialSeen = useStore((s) => s.tutorialSeen)
+  const setTutorialSeen = useStore((s) => s.setTutorialSeen)
   const setDiscoveredOrders = useStore((s) => s.setDiscoveredOrders)
   const setOrdersSyncState = useStore((s) => s.setOrdersSyncState)
   const connectTelegram = useStore((s) => s.connectTelegram)
@@ -284,6 +287,17 @@ export default function App() {
       <div className="app" style={themeStyle}>
         {Background}
         <Paywall subscription={subscription} onActivated={(next) => setSubscription(next)} />
+        <Toast />
+      </div>
+    )
+  }
+
+  // ---- Стартовое обучение после получения доступа (один раз) ----
+  if (!tutorialSeen) {
+    return (
+      <div className="app" style={themeStyle}>
+        {Background}
+        <Tutorial subscription={subscription} onDone={() => setTutorialSeen(true)} />
         <Toast />
       </div>
     )

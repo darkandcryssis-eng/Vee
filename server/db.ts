@@ -59,6 +59,8 @@ export interface AuthUser {
   pin?: PinConfig | null
   biometricEnabled?: boolean
   pushEnabled?: boolean
+  /** Ниши заказов для уведомлений в TG (пусто/нет — все). PRO-функция. */
+  notifyNiches?: string[]
   subscription?: Subscription | null
   arena?: ArenaStats | null
 }

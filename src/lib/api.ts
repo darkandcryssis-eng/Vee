@@ -398,3 +398,21 @@ export async function neuroImproveProfile(input: {
   })
   return res.ok && res.data?.ok ? { ok: true, bio: res.data.bio, services: res.data.services } : { ok: false, error: res.data?.error ?? 'network' }
 }
+
+// ===== Уведомления: выбор категорий заказов для TG (PRO) =====
+export interface NotifyPrefs {
+  pushEnabled: boolean
+  niches: string[]
+  available: string[]
+  pro: boolean
+}
+
+export async function getNotifyPrefs(): Promise<NotifyPrefs | null> {
+  const res = await api<{ ok: boolean } & NotifyPrefs>('/api/notify-prefs')
+  return res.ok && res.data?.ok ? { pushEnabled: res.data.pushEnabled, niches: res.data.niches, available: res.data.available, pro: res.data.pro } : null
+}
+
+export async function setNotifyNiches(niches: string[]): Promise<boolean> {
+  const res = await api<{ ok: boolean }>('/api/notify-prefs', { method: 'POST', body: { niches } })
+  return res.ok && !!res.data?.ok
+}
