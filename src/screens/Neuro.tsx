@@ -10,6 +10,13 @@ interface UiMessage extends NeuroMessage {
   hidden?: boolean
 }
 
+/** Маскот: используем загруженную картинку /assets/neuro-cat.png, при отсутствии — рисованный SVG-котик. */
+function Mascot() {
+  const [err, setErr] = useState(false)
+  if (err) return <IconCatLogo width={44} height={44} />
+  return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="KantHUB" onError={() => setErr(true)} />
+}
+
 interface Suggest {
   title: string
   hint: string
@@ -96,7 +103,7 @@ export default function NeuroScreen() {
       <div className="screen neuro-screen">
         <div className="neuro-hero">
           <div className="neuro-mascot">
-            <IconCatLogo width={40} height={40} />
+            <Mascot />
           </div>
           <h1 className="neuro-greeting">
             Нейро в <span className="accent">PRO</span>
@@ -143,7 +150,7 @@ export default function NeuroScreen() {
       ) : (
         <div className="neuro-hero">
           <div className="neuro-mascot">
-            <IconCatLogo width={40} height={40} />
+            <Mascot />
           </div>
           <h1 className="neuro-greeting">
             Дарова, <span className={mode === 'chat' ? 'plain' : 'accent'}>{name}</span>!
@@ -153,6 +160,13 @@ export default function NeuroScreen() {
               ? 'Тренируй переговоры — ИИ играет заказчика. Выбери сценарий или напиши сам.'
               : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов в ленте.'}
           </p>
+          {mode === 'client' && (
+            <p className={`neuro-stop-hint ${stopMode ? 'on' : ''}`}>
+              {stopMode
+                ? '🔴 СТОП-режим включён: ИИ остановит тебя на слабом ответе и разберёт ошибку.'
+                : 'Включи «СТОП» в строке ввода — ИИ будет прерывать слабые ответы словом СТОП и подсказывать, как лучше.'}
+            </p>
+          )}
 
           <div className="neuro-suggests">
             {SUGGESTS[mode].map((s) => (
