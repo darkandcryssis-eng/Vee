@@ -3,6 +3,9 @@
 //  Используется для «Нейро-заказчика», «Нейро-чата» и (опц.) фильтра заказов.
 // ============================================================
 import { NEURO_API_KEY, NEURO_BASE_URL, NEURO_MODEL, neuroConfigured } from './config'
+import { DATA_DIR } from './config'
+import fs from 'node:fs'
+import path from 'node:path'
 
 export interface ChatMsg {
   role: 'system' | 'user' | 'assistant'
@@ -79,6 +82,32 @@ interface OrderVerdict {
 }
 const verdictCache = new Map<string, OrderVerdict>()
 
+// Персист кэша вердиктов на диск — чтобы после рестарта сервера ИИ не переоценивал ленту заново.
+const VERDICT_FILE = path.join(DATA_DIR, 'neuro-verdicts.json')
+let cacheLoaded = false
+
+function loadVerdictCache() {
+  if (cacheLoaded) return
+  cacheLoaded = true
+  try {
+    const raw = JSON.parse(fs.readFileSync(VERDICT_FILE, 'utf8')) as Record<string, OrderVerdict>
+    for (const [id, v] of Object.entries(raw)) {
+      if (v && typeof v.job === 'boolean' && typeof v.price === 'number') verdictCache.set(id, v)
+    }
+  } catch {
+    // файла ещё нет — это нормально
+  }
+}
+
+function saveVerdictCache() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(VERDICT_FILE, JSON.stringify(Object.fromEntries(verdictCache)), 'utf8')
+  } catch {
+    // диск недоступен — продолжаем в памяти
+  }
+}
+
 /**
  * За один батч-запрос LLM решает по каждому заказу: мусор это или реальный заказ,
  * и какую цену рекомендовать. Кэшируется по id (каждый заказ оценивается один раз),
@@ -91,6 +120,7 @@ export async function analyzeOrdersAI(
 ): Promise<Map<string, OrderVerdict>> {
   const out = new Map<string, OrderVerdict>()
   if (!neuroConfigured()) return out
+  loadVerdictCache()
 
   const fresh: typeof orders = []
   for (const order of orders) {
@@ -101,6 +131,7 @@ export async function analyzeOrdersAI(
   const toJudge = fresh.slice(0, batchLimit)
   if (!toJudge.length) return out
 
+  let judged = 0
   const BATCH = 12
   for (let i = 0; i < toJudge.length; i += BATCH) {
     const batch = toJudge.slice(i, i + BATCH)
@@ -125,6 +156,7 @@ export async function analyzeOrdersAI(
         : { job: true, price: Number.isFinite(num) ? Math.min(2_000_000, Math.max(500, num)) : 0 }
       verdictCache.set(order.id, verdict)
       out.set(order.id, verdict)
+      judged++
     })
   }
   if (verdictCache.size > 4000) {
@@ -135,5 +167,6 @@ export async function analyzeOrdersAI(
       if (++n >= extra) break
     }
   }
+  if (judged > 0) saveVerdictCache()
   return out
 }
