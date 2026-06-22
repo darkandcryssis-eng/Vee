@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { IconShield, IconBolt, IconCheck } from '@/components/icons'
+import { IconShield, IconBolt, IconCheck, IconBackspace } from '@/components/icons'
 import { pinSetup, pinVerify, setBiometric, type SecurityState } from '@/lib/api'
 import { authenticateBiometric, biometricAvailable, enableBiometricWithPin, haptic } from '@/lib/telegram'
 
@@ -48,8 +48,8 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
       : 'Введи PIN-код'
   const subtitle =
     mode === 'setup'
-      ? 'Второй фактор защиты входа. 4–6 цифр, понадобится при каждом открытии KantHUB.'
-      : 'KantHUB защищён вторым фактором. Введи PIN, чтобы продолжить.'
+      ? 'Двухфакторная аутентификация. Придумай PIN из 4–6 цифр — он будет защищать твои данные при каждом входе.'
+      : 'Двухфакторная аутентификация. Введи PIN, чтобы защитить свои данные.'
 
   const reset = () => {
     setPin('')
@@ -235,8 +235,9 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
                     className={`pin-key ${key === 'del' ? 'del' : ''}`}
                     onClick={() => press(key)}
                     disabled={isLocked || busy}
+                    aria-label={key === 'del' ? 'Удалить цифру' : key}
                   >
-                    {key === 'del' ? '⌫' : key}
+                    {key === 'del' ? <IconBackspace width={22} height={22} /> : key}
                   </button>
                 ),
               )}

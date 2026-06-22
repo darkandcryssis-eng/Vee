@@ -327,3 +327,21 @@ export async function marketDelete(id: string): Promise<boolean> {
   const res = await api<{ ok: boolean }>(`/api/market/${id}`, { method: 'DELETE' })
   return res.ok && !!res.data?.ok
 }
+
+// ===== Нейро (чат с ИИ: заказчик / помощник) =====
+export interface NeuroMessage {
+  role: 'user' | 'assistant'
+  content: string
+}
+
+export async function neuroChat(
+  mode: 'client' | 'chat',
+  messages: NeuroMessage[],
+): Promise<{ ok: boolean; reply?: string; error?: string }> {
+  const res = await api<{ ok: boolean; reply: string; error?: string }>('/api/neuro/chat', {
+    method: 'POST',
+    body: { mode, messages },
+    timeoutMs: 45000,
+  })
+  return res.ok && res.data?.ok ? { ok: true, reply: res.data.reply } : { ok: false, error: res.data?.error ?? 'network' }
+}

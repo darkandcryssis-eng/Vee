@@ -3,6 +3,8 @@
 // ============================================================
 import { withProxy } from './net'
 import { fetchKworkProjects, kworkConfigured, type KworkProject } from './kwork'
+import { NEURO_FILTER } from './config'
+import { classifyJunkOrders } from './neuro'
 
 export type SkillTier = 'novice' | 'master'
 export type OrderLanguage = 'ru' | 'en'
@@ -891,9 +893,24 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
   ])
   const all = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const errors = settled.filter((result) => result.status === 'rejected').length
-  lastParsedOrders = dedupeOrders(all)
+  let result = dedupeOrders(all)
     .sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo)
     .slice(0, 1000)
+
+  // Доп. слой: LLM-фильтр мусора (резюме/реклама/портфолио). Включается флагом NEURO_FILTER.
+  // Каждый заказ оценивается один раз (кэш в neuro.ts), новые — пачкой с лимитом, чтобы беречь токены.
+  if (NEURO_FILTER) {
+    try {
+      const junk = await classifyJunkOrders(
+        result.map((o) => ({ id: o.id, title: o.title, description: o.description })),
+      )
+      if (junk.size) result = result.filter((o) => !junk.has(o.id))
+    } catch {
+      // ошибка LLM — оставляем результат keyword-фильтра как есть
+    }
+  }
+
+  lastParsedOrders = result
   lastParseAt = now
 
   // Сводка по источникам — помогает увидеть, какой источник молчит (сеть/блокировка).

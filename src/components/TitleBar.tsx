@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { IconBell, IconBookmark, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy } from './icons'
+import { IconBell, IconBookmark, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy, IconSparkle } from './icons'
 import { useStore } from '@/store/useStore'
 import type { Screen } from '@/store/useStore'
 import { parseLiveOrders } from '@/lib/liveBackend'
@@ -29,6 +29,7 @@ const NAV: {
   { id: 'orders', label: 'Заказы', Icon: IconGrid },
   { id: 'saved', label: 'Избранное', Icon: IconBookmark },
   { id: 'market', label: 'Маркет', Icon: IconShare },
+  { id: 'neuro', label: 'Нейро', Icon: IconSparkle },
   { id: 'analytics', label: 'Аналитика', Icon: IconChart },
   { id: 'arena', label: 'Арена', Icon: IconTrophy },
 ]

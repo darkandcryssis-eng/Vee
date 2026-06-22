@@ -10,7 +10,7 @@ import {
   levelFromXp,
 } from '@/data/templates'
 
-export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'profile' | 'admin'
+export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'neuro' | 'profile' | 'admin'
 export type SavedOrderStatus = 'saved' | 'review' | 'responded' | 'waiting' | 'won' | 'archived'
 
 export interface FeedFilters {

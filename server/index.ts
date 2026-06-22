@@ -32,6 +32,8 @@ import {
   revokeSubscription,
 } from './subscription'
 import { computeScore, levelFromScore, ARENA_COOLDOWN_MS, ARENA_DAILY_CAP, arenaDayKey } from './scoring'
+import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CHAT_SYSTEM, type ChatMsg } from './neuro'
+import { neuroConfigured } from './config'
 import crypto from 'node:crypto'
 import type { ArenaStats, MarketListing } from './db'
 import { TRIBUTE_SUBSCRIBE_URL, SUBSCRIPTION_OWNER_IDS } from './config'
@@ -557,7 +559,32 @@ app.get('/api/status', async (_req: Request, res: Response) => {
     publicUrl: PUBLIC_URL || null,
     devAuth: ALLOW_DEV_AUTH,
     subscribeUrl: TRIBUTE_SUBSCRIBE_URL || null,
+    neuro: neuroConfigured(),
   })
+})
+
+// ============================================================
+//  НЕЙРО: чат с ИИ (нейро-заказчик / нейро-чат) — только для подписчиков
+// ============================================================
+app.post('/api/neuro/chat', requireSession(2), requireSubscription, async (req: AuthedRequest, res: Response) => {
+  if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+  const mode = req.body?.mode === 'chat' ? 'chat' : 'client'
+  const rawHistory = Array.isArray(req.body?.messages) ? req.body.messages : []
+  const history: ChatMsg[] = rawHistory
+    .filter((m: unknown): m is ChatMsg => {
+      const msg = m as ChatMsg
+      return !!msg && (msg.role === 'user' || msg.role === 'assistant') && typeof msg.content === 'string'
+    })
+    .slice(-20)
+    .map((m: ChatMsg) => ({ role: m.role, content: m.content.slice(0, 2000) }))
+
+  const system = mode === 'chat' ? NEURO_CHAT_SYSTEM : NEURO_CLIENT_SYSTEM
+  const reply = await neuroChat([{ role: 'system', content: system }, ...history], {
+    temperature: mode === 'chat' ? 0.6 : 0.9,
+    maxTokens: 600,
+  })
+  if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
+  res.json({ ok: true, reply })
 })
 
 // ============================================================

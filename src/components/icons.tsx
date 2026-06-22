@@ -102,6 +102,26 @@ export const IconStar = (p: P) => (
     <path d="m12 3 2.7 5.5 6 .9-4.4 4.2 1 6L12 17l-5.4 2.8 1-6L3.3 9.4l6-.9L12 3Z" />
   </svg>
 )
+export const IconBackspace = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 5h11a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H9l-6-7 6-7Z" />
+    <path d="m12 9 5 5M17 9l-5 5" />
+  </svg>
+)
+/** Пиксельный котик-маскот KantHUB (бел. силуэт, глаза/рот — вырезы цвета фона). */
+export const IconCatLogo = (p: P) => (
+  <svg width={36} height={36} viewBox="0 0 48 48" fill="none" {...p}>
+    <path d="M12 15 L12 5 L21 15 Z" fill="currentColor" />
+    <path d="M36 15 L36 5 L27 15 Z" fill="currentColor" />
+    <rect x="12" y="12" width="24" height="22" rx="4" fill="currentColor" />
+    <rect x="14" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
+    <rect x="21.75" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
+    <rect x="29.5" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
+    <circle cx="19.5" cy="23" r="2.1" fill="var(--cat-bg, #0b0b12)" />
+    <circle cx="28.5" cy="23" r="2.1" fill="var(--cat-bg, #0b0b12)" />
+    <rect x="22" y="26.5" width="4" height="3" rx="0.6" fill="var(--cat-bg, #0b0b12)" />
+  </svg>
+)
 export const IconFire = (p: P) => (
   <svg {...base(p)}>
     <path d="M12 3c1 3-2 4-2 7a2 2 0 0 0 4 0c2 2 3 3.5 3 6a5 5 0 0 1-10 0c0-3 2-4 2-7 1 1 2 1 3-6Z" />

@@ -11,6 +11,7 @@ import SavedScreen from '@/screens/Saved'
 import AnalyticsScreen from '@/screens/Analytics'
 import ArenaScreen from '@/screens/Arena'
 import MarketScreen from '@/screens/Market'
+import NeuroScreen from '@/screens/Neuro'
 import ProfileScreen from '@/screens/Profile'
 import AdminScreen from '@/screens/Admin'
 import Lock from '@/screens/Lock'
@@ -305,6 +306,7 @@ export default function App() {
             {screen === 'orders' && <OrdersScreen onRespond={setRespondOrder} />}
             {screen === 'saved' && <SavedScreen onRespond={setRespondOrder} />}
             {screen === 'market' && <MarketScreen />}
+            {screen === 'neuro' && <NeuroScreen />}
             {screen === 'analytics' && <AnalyticsScreen />}
             {screen === 'arena' && <ArenaScreen />}
             {screen === 'profile' && <ProfileScreen />}

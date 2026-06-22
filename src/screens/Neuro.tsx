@@ -1,0 +1,154 @@
+import { useEffect, useRef, useState } from 'react'
+import { neuroChat, type NeuroMessage } from '@/lib/api'
+import { useStore } from '@/store/useStore'
+import { IconSparkle, IconBolt, IconShield, IconFx, IconChart, IconCatLogo } from '@/components/icons'
+import { haptic } from '@/lib/telegram'
+
+type Mode = 'client' | 'chat'
+interface UiMessage extends NeuroMessage {
+  hidden?: boolean
+}
+
+interface Suggest {
+  title: string
+  hint: string
+  prompt: string
+  hidden?: boolean
+  Icon: typeof IconSparkle
+}
+
+const SUGGESTS: Record<Mode, Suggest[]> = {
+  client: [
+    { title: 'Обычный заказчик', hint: 'разогрев, спокойный диалог', prompt: 'Начни диалог как обычный заказчик видеомонтажа.', hidden: true, Icon: IconSparkle },
+    { title: 'Жёсткий торг', hint: 'будет сбивать цену', prompt: 'Начни диалог как заказчик, который жёстко торгуется по цене и говорит, что другие делают дешевле.', hidden: true, Icon: IconBolt },
+    { title: 'Размытое ТЗ', hint: 'непонятно, что нужно', prompt: 'Начни диалог как заказчик с очень размытым ТЗ, детали выдавай только если их спрашивают.', hidden: true, Icon: IconFx },
+    { title: 'Срочный заказ', hint: 'давит по срокам', prompt: 'Начни диалог как заказчик, которому нужен монтаж очень срочно, на вчера.', hidden: true, Icon: IconShield },
+  ],
+  chat: [
+    { title: 'Как поднять цену', hint: 'аргументы для заказчика', prompt: 'Как обосновать заказчику более высокую цену за монтаж?', Icon: IconChart },
+    { title: 'Шаблон отклика', hint: 'цепляющее первое сообщение', prompt: 'Напиши шаблон первого сообщения-отклика заказчику на монтаж Reels.', Icon: IconBolt },
+    { title: 'Где искать заказы', hint: 'каналы и площадки', prompt: 'Где монтажёру искать заказы на видеомонтаж в 2026?', Icon: IconSparkle },
+  ],
+}
+
+export default function NeuroScreen() {
+  const profile = useStore((s) => s.profile)
+  const name = profile.name || profile.handle || 'монтажёр'
+  const [mode, setMode] = useState<Mode>('client')
+  const [messages, setMessages] = useState<Record<Mode, UiMessage[]>>({ client: [], chat: [] })
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const scrollRef = useRef<HTMLDivElement>(null)
+
+  const list = messages[mode]
+  const visible = list.filter((m) => !m.hidden)
+  const started = visible.length > 0 || (busy && list.length > 0)
+
+  useEffect(() => {
+    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
+  }, [visible.length, busy])
+
+  const send = async (text: string, hidden = false) => {
+    const content = text.trim()
+    if (!content || busy) return
+    haptic('light')
+    setError('')
+    const next: UiMessage[] = [...list, { role: 'user', content, hidden }]
+    setMessages((m) => ({ ...m, [mode]: next }))
+    setInput('')
+    setBusy(true)
+    const payload: NeuroMessage[] = next.map((m) => ({ role: m.role, content: m.content }))
+    const res = await neuroChat(mode, payload)
+    setBusy(false)
+    if (res.ok && res.reply) {
+      setMessages((m) => ({ ...m, [mode]: [...next, { role: 'assistant', content: res.reply! }] }))
+    } else {
+      setError(
+        res.error === 'neuro_not_configured'
+          ? 'Нейросеть ещё не подключена. Добавь ключ на сервере.'
+          : 'Не удалось получить ответ. Попробуй ещё раз.',
+      )
+    }
+  }
+
+  const switchMode = (next: Mode) => {
+    if (next === mode || busy) return
+    haptic('select')
+    setError('')
+    setMode(next)
+  }
+
+  return (
+    <div className="screen neuro-screen">
+      {started ? (
+        <div className="neuro-chat" ref={scrollRef}>
+          {visible.map((m, i) => (
+            <div key={i} className={`neuro-msg ${m.role}`}>
+              {m.content}
+            </div>
+          ))}
+          {busy && (
+            <div className="neuro-msg assistant neuro-typing">
+              <span /> <span /> <span />
+            </div>
+          )}
+          {error && <div className="neuro-error">{error}</div>}
+        </div>
+      ) : (
+        <div className="neuro-hero">
+          <div className="neuro-mascot">
+            <IconCatLogo width={40} height={40} />
+          </div>
+          <h1 className="neuro-greeting">
+            Дарова, <span>{name}</span>!
+          </h1>
+          <p className="neuro-sub">
+            {mode === 'client'
+              ? 'Тренируй переговоры — ИИ играет заказчика. Выбери сценарий или напиши сам.'
+              : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов.'}
+          </p>
+
+          <div className="neuro-suggests">
+            {SUGGESTS[mode].map((s) => (
+              <button key={s.title} className="neuro-suggest" onClick={() => void send(s.prompt, s.hidden)} disabled={busy}>
+                <s.Icon width={16} height={16} />
+                <b>{s.title}</b>
+                <span>{s.hint}</span>
+              </button>
+            ))}
+          </div>
+          {busy && <div className="neuro-hero-loading">Заказчик печатает…</div>}
+          {error && <div className="neuro-error">{error}</div>}
+        </div>
+      )}
+
+      <form
+        className="neuro-bar"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void send(input)
+        }}
+      >
+        <button
+          type="button"
+          className={`neuro-chip ${mode === 'client' ? 'client' : 'chat'}`}
+          onClick={() => switchMode(mode === 'client' ? 'chat' : 'client')}
+          title="Переключить режим"
+        >
+          {mode === 'client' ? <IconSparkle width={14} height={14} /> : <IconBolt width={14} height={14} />}
+          {mode === 'client' ? 'Заказчик' : 'Чат'}
+        </button>
+        <input
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          placeholder={mode === 'client' ? 'Ответь заказчику…' : 'Опиши, что нужно…'}
+          disabled={busy}
+        />
+        <button type="submit" className="neuro-send" disabled={busy || !input.trim()} aria-label="Отправить">
+          <IconBolt width={16} height={16} />
+        </button>
+      </form>
+    </div>
+  )
+}

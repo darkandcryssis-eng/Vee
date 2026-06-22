@@ -2498,3 +2498,215 @@
   text-align: center;
   font-size: 15px;
 }
+
+/* ===== Нейро (чат с ИИ) ===== */
+.neuro-screen {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.neuro-hero {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 8px 8px;
+  gap: 8px;
+}
+.neuro-mascot {
+  --cat-bg: #0b0b12;
+  width: 76px;
+  height: 76px;
+  border-radius: 22px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  background: var(--cat-bg);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5), 0 0 28px var(--accent-glow);
+  margin-bottom: 10px;
+}
+.neuro-greeting {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+.neuro-greeting span {
+  color: var(--accent);
+}
+.neuro-sub {
+  font-size: 13.5px;
+  color: var(--text-3);
+  max-width: 440px;
+  margin: 2px 0 14px;
+  line-height: 1.5;
+}
+.neuro-suggests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 460px;
+}
+.neuro-suggest {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-1);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+}
+.neuro-suggest:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: var(--surface-2);
+}
+.neuro-suggest:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.neuro-suggest svg {
+  color: var(--accent);
+}
+.neuro-suggest b {
+  font-size: 14px;
+  font-weight: 700;
+}
+.neuro-suggest span {
+  font-size: 12px;
+  color: var(--text-3);
+}
+.neuro-hero-loading {
+  margin-top: 12px;
+  font-size: 13px;
+  color: var(--text-3);
+}
+
+.neuro-chat {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 4px 8px;
+}
+.neuro-msg {
+  max-width: 82%;
+  padding: 11px 15px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.neuro-msg.user {
+  align-self: flex-end;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--accent-ink);
+  border-bottom-right-radius: 6px;
+}
+.neuro-msg.assistant {
+  align-self: flex-start;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-1);
+  border-bottom-left-radius: 6px;
+}
+.neuro-typing {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.neuro-typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: neuro-blink 1.2s infinite ease-in-out;
+}
+.neuro-typing span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.neuro-typing span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes neuro-blink {
+  0%, 80%, 100% { opacity: 0.3; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-3px); }
+}
+.neuro-error {
+  align-self: center;
+  font-size: 13px;
+  color: var(--red, #ff6b6b);
+  padding: 8px 0;
+}
+
+.neuro-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  margin-top: 8px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+.neuro-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 9px 14px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+.neuro-chip:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.neuro-bar input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 14px;
+  outline: none;
+  padding: 8px 4px;
+}
+.neuro-send {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  border: none;
+  display: grid;
+  place-items: center;
+  color: var(--accent-ink);
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  cursor: pointer;
+  transition: transform 0.08s ease, opacity 0.15s ease;
+}
+.neuro-send:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.neuro-send:active:not(:disabled) {
+  transform: scale(0.92);
+}

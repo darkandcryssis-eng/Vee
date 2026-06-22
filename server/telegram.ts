@@ -262,6 +262,17 @@ function formatOrderDigest(orders: BackendOrder[]) {
     .join('\n\n')
 }
 
+/** Подборка свежих заказов с разнообразием: берём самые новые и каждый раз тасуем — повторное нажатие даёт другие. */
+function freshDigest(orders: BackendOrder[]) {
+  if (!orders.length) return formatOrderDigest(orders)
+  const pool = [...orders].sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo).slice(0, 25)
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[pool[i], pool[j]] = [pool[j], pool[i]]
+  }
+  return formatOrderDigest(pool)
+}
+
 /** Регистрирует/обновляет пользователя в локальной базе (вызывается ботом). */
 async function upsertBotUser(message: NonNullable<TgUpdate['message']>): Promise<AuthUser | null> {
   if (!message.from) return null
@@ -320,7 +331,7 @@ async function handleBotMessage(update: TgUpdate) {
     const orders = await parseAllOrders()
     await tgApi('sendMessage', {
       chat_id: message.chat.id,
-      text: `Свежие заказы KantHUB:\n\n${formatOrderDigest(orders)}`,
+      text: `Свежие заказы KantHUB:\n\n${freshDigest(orders)}`,
       reply_markup: miniAppKeyboard(),
     })
     return
@@ -393,7 +404,7 @@ async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query'
     const orders = await parseAllOrders()
     await tgApi('sendMessage', {
       chat_id: chatId,
-      text: `Свежие заказы KantHUB:\n\n${formatOrderDigest(orders)}`,
+      text: `Свежие заказы KantHUB:\n\n${freshDigest(orders)}`,
       reply_markup: miniAppKeyboard(),
     })
   }

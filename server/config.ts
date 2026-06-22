@@ -121,3 +121,19 @@ export const DIST_DIR = path.join(PROJECT_ROOT, 'dist')
 export const DATA_DIR = process.env.KANTHUB_DATA_DIR
   ? path.resolve(process.env.KANTHUB_DATA_DIR)
   : path.join(PROJECT_ROOT, '.kanthub-dev')
+
+// ============================================================
+//  Нейро (OpenAI-совместимый LLM: ZvenoAI / Novita / VseGPT и т.п.)
+// ============================================================
+/** API-ключ провайдера нейросети. */
+export const NEURO_API_KEY = (process.env.NEURO_API_KEY ?? '').trim()
+/** Базовый URL OpenAI-совместимого API (по умолчанию ZvenoAI). */
+export const NEURO_BASE_URL = (process.env.NEURO_BASE_URL ?? 'https://api.zveno.ai/v1').trim().replace(/\/$/, '')
+/** Имя модели у провайдера. */
+export const NEURO_MODEL = (process.env.NEURO_MODEL ?? 'deepseek/deepseek-v3.1-terminus').trim()
+/** Включить LLM-фильтрацию заказов (расход токенов). По умолчанию выключено. */
+export const NEURO_FILTER = process.env.NEURO_FILTER === '1'
+
+export function neuroConfigured(): boolean {
+  return !!NEURO_API_KEY
+}
