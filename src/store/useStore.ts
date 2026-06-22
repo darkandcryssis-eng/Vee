@@ -38,6 +38,7 @@ export interface UserProfile {
   tier: SkillTier
   years: number
   bio: string
+  services: string
   portfolioFilled: boolean
 }
 
@@ -159,6 +160,7 @@ export const useStore = create<KantState>()(
         tier: 'novice',
         years: 1,
         bio: '',
+        services: '',
         portfolioFilled: false,
       },
 
@@ -485,6 +487,7 @@ export const useStore = create<KantState>()(
             tier: 'novice',
             years: 1,
             bio: '',
+            services: '',
             portfolioFilled: false,
           },
           xp: 0,

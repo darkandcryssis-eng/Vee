@@ -3,6 +3,8 @@ import { type Order, analyzeMarketFloor, exchangeById, tierMeta } from '@/data/c
 import { useStore } from '@/store/useStore'
 import { IconBolt, IconShield, IconSparkle, IconExternal } from '@/components/icons'
 import { handleExternalClick, openExternal } from '@/lib/openExternal'
+import { neuroRespond, neuroAnalyzeOrder, type OrderRisk } from '@/lib/api'
+import { haptic } from '@/lib/telegram'
 
 function fillTemplate(body: string, vars: Record<string, string | number>) {
   return body.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -28,7 +30,7 @@ function extractContactUsername(text: string, excludeSlug?: string): string | nu
   return found ?? null
 }
 
-export default function ResponseModal({ order, onClose }: { order: Order; onClose: () => void }) {
+export default function ResponseModal({ order, onClose, canNeuro = false, proUrl = '' }: { order: Order; onClose: () => void; canNeuro?: boolean; proUrl?: string }) {
   const profile = useStore((s) => s.profile)
   const sendResponse = useStore((s) => s.sendResponse)
   const discoveredOrders = useStore((s) => s.discoveredOrders)
@@ -79,6 +81,48 @@ export default function ResponseModal({ order, onClose }: { order: Order; onClos
     setText((prev) => prev.replace(/\d[\d\s]*\s*₽/g, `${val} ₽`))
   }
 
+  // ---- PRO: AI-отклик и разбор заказа ----
+  const [aiBusy, setAiBusy] = useState(false)
+  const [riskBusy, setRiskBusy] = useState(false)
+  const [risk, setRisk] = useState<OrderRisk | null>(null)
+  const [aiError, setAiError] = useState('')
+
+  const genResponse = async () => {
+    if (aiBusy) return
+    haptic('light')
+    setAiError('')
+    setAiBusy(true)
+    const res = await neuroRespond(
+      { title: order.title, description: order.description, budget: order.budget, niche: order.niche, recommended: recommendedPrice },
+      { years: profile.years, tier: profile.tier, name: profile.name },
+    )
+    setAiBusy(false)
+    if (res.ok && res.text) {
+      setText(res.text)
+      if (res.price && res.price > 0) onPriceChange(Math.round(res.price / 100) * 100)
+      haptic('success')
+    } else {
+      setAiError(res.error === 'pro_required' ? 'Доступно в KantHUB PRO.' : 'Не удалось сгенерировать. Попробуй ещё раз.')
+    }
+  }
+
+  const runRisk = async () => {
+    if (riskBusy) return
+    haptic('light')
+    setAiError('')
+    setRiskBusy(true)
+    const res = await neuroAnalyzeOrder({
+      id: order.id,
+      title: order.title,
+      description: order.description,
+      budget: order.budget,
+      recommended: recommendedPrice,
+    })
+    setRiskBusy(false)
+    if (res.ok && res.risk) setRisk(res.risk)
+    else setAiError(res.error === 'pro_required' ? 'Доступно в KantHUB PRO.' : 'Не удалось проверить заказ.')
+  }
+
   const isInvalidPrice = price <= 0
   const isBelowRecommendation = !isInvalidPrice && price < recommendedPrice
 
@@ -116,6 +160,61 @@ export default function ResponseModal({ order, onClose }: { order: Order; onClos
 
         <div className="modal-grid">
           <div className="modal-left">
+            <div className="ai-panel">
+              {canNeuro ? (
+                <>
+                  <div className="ai-panel-actions">
+                    <button className="ai-btn" onClick={genResponse} disabled={aiBusy || riskBusy}>
+                      <IconSparkle width={15} height={15} />
+                      {aiBusy ? 'Генерирую…' : 'AI-отклик'}
+                    </button>
+                    <button className="ai-btn ghost" onClick={runRisk} disabled={aiBusy || riskBusy}>
+                      <IconShield width={15} height={15} />
+                      {riskBusy ? 'Проверяю…' : 'Разбор заказа'}
+                    </button>
+                  </div>
+                  {aiError && <div className="ai-panel-err">{aiError}</div>}
+                  {risk && (
+                    <div className={`risk-card risk-${risk.level}`}>
+                      <div className="risk-head">
+                        <span className="risk-badge">
+                          {risk.level === 'high' ? 'Высокий риск' : risk.level === 'medium' ? 'Средний риск' : 'Низкий риск'}
+                        </span>
+                        {risk.note && <span className="risk-note">{risk.note}</span>}
+                      </div>
+                      {risk.flags.length > 0 && (
+                        <ul className="risk-flags">
+                          {risk.flags.map((f, i) => (
+                            <li key={i}>{f}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {risk.ask.length > 0 && (
+                        <div className="risk-ask">
+                          <b>Спроси заказчика:</b>
+                          <ul>
+                            {risk.ask.map((q, i) => (
+                              <li key={i}>{q}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="ai-pro-lock">
+                  <IconSparkle width={16} height={16} />
+                  <span>AI-отклик и разбор заказа — в KantHUB PRO</span>
+                  {proUrl && (
+                    <a className="ai-pro-link" href={proUrl} target="_blank" rel="noreferrer">
+                      Открыть PRO
+                    </a>
+                  )}
+                </div>
+              )}
+            </div>
+
             <p className="modal-label">Шаблон отклика</p>
             <div className="tpl-list">
               {responseTemplates.map((t) => (

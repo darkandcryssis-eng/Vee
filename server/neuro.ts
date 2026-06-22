@@ -170,3 +170,111 @@ export async function analyzeOrdersAI(
   if (judged > 0) saveVerdictCache()
   return out
 }
+
+// ============================================================
+//  PRO-функции на базе ИИ: AI-отклик, разбор заказа, улучшение профиля
+// ============================================================
+/** Вызывает модель и парсит JSON из ответа. */
+async function neuroJson<T>(system: string, user: string, maxTokens = 700): Promise<T | null> {
+  const reply = await neuroChat(
+    [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    { temperature: 0.6, maxTokens },
+  )
+  if (!reply) return null
+  const match = reply.match(/\{[\s\S]*\}/)
+  if (!match) return null
+  try {
+    return JSON.parse(match[0]) as T
+  } catch {
+    return null
+  }
+}
+
+export interface GeneratedResponse {
+  price: number
+  text: string
+}
+
+/** AI-отклик: персональное сообщение заказчику + рекомендованная цена. */
+export async function generateResponse(
+  order: { title: string; description: string; budget: number; niche: string; recommended?: number },
+  profile: { years: number; tier: string; name?: string },
+): Promise<GeneratedResponse | null> {
+  const system =
+    'Ты — опытный видеомонтажёр-фрилансер. Напиши от первого лица короткий цепляющий отклик заказчику на русском: ' +
+    '3–5 предложений, по делу, без воды и без markdown. Покажи, что понял задачу, упомяни релевантный опыт, ' +
+    'уверенно предложи цену и закончи вовлекающим вопросом. Верни ТОЛЬКО JSON: {"price": число_в_рублях, "text": "текст отклика"}.'
+  const user =
+    `Заказ: ${order.title}\nОписание: ${order.description.slice(0, 900)}\nНиша: ${order.niche}\n` +
+    `Бюджет заказчика: ${order.budget || 'не указан'} ₽. Рыночная рекомендация: ${order.recommended || order.budget || 0} ₽.\n` +
+    `Обо мне: монтажёр, опыт ${profile.years} лет, уровень ${profile.tier}${profile.name ? `, имя ${profile.name}` : ''}.\n` +
+    'Цену предложи разумную (около рыночной рекомендации, не занижай).'
+  const res = await neuroJson<GeneratedResponse>(system, user, 600)
+  if (!res || typeof res.text !== 'string') return null
+  return { price: Math.max(0, Math.round(Number(res.price) || 0)), text: res.text.trim() }
+}
+
+export interface OrderRisk {
+  level: 'low' | 'medium' | 'high'
+  flags: string[]
+  ask: string[]
+  note: string
+}
+const riskCache = new Map<string, OrderRisk>()
+
+/** Разбор заказа: риск-скоринг + что уточнить. Кэшируется по id заказа. */
+export async function analyzeOrderRisk(order: {
+  id: string
+  title: string
+  description: string
+  budget: number
+  recommended?: number
+}): Promise<OrderRisk | null> {
+  const cached = riskCache.get(order.id)
+  if (cached) return cached
+  const system =
+    'Ты — эксперт по фрилансу в видеомонтаже. Оцени заказ на риски для исполнителя. ' +
+    'Верни ТОЛЬКО JSON: {"level":"low|medium|high","flags":["краткие предупреждения"],"ask":["вопросы заказчику"],"note":"короткий вывод одной фразой"}. ' +
+    'flags — например: «возможный скам», «занижена цена», «размытое ТЗ», «нереальные сроки», «бесплатный тест». ' +
+    'ask — 2–4 конкретных вопроса, которые стоит задать до старта. Всё на русском.'
+  const user = `Заказ: ${order.title}\nОписание: ${order.description.slice(0, 900)}\nБюджет: ${order.budget || 'не указан'} ₽. Рыночная цена: ${order.recommended || 0} ₽.`
+  const res = await neuroJson<OrderRisk>(system, user, 400)
+  if (!res) return null
+  const risk: OrderRisk = {
+    level: res.level === 'high' || res.level === 'medium' ? res.level : 'low',
+    flags: Array.isArray(res.flags) ? res.flags.slice(0, 6).map(String) : [],
+    ask: Array.isArray(res.ask) ? res.ask.slice(0, 5).map(String) : [],
+    note: typeof res.note === 'string' ? res.note : '',
+  }
+  riskCache.set(order.id, risk)
+  if (riskCache.size > 2000) riskCache.delete(riskCache.keys().next().value as string)
+  return risk
+}
+
+export interface ProfileImprovement {
+  bio: string
+  services: string
+}
+
+/** AI-улучшение профиля: продающие bio и описание услуг. */
+export async function improveProfile(input: {
+  bio: string
+  years: number
+  niche?: string
+}): Promise<ProfileImprovement | null> {
+  const system =
+    'Ты — копирайтер для фрилансеров-видеомонтажёров. Сделай продающие, профессиональные и краткие тексты на русском. ' +
+    'Верни ТОЛЬКО JSON: {"bio":"о себе, 2–3 предложения","services":"описание услуг, 2–3 предложения или список через •"}. Без markdown-заголовков.'
+  const user =
+    `Текущее описание: ${input.bio?.slice(0, 600) || '(пусто)'}\nОпыт: ${input.years} лет.${input.niche ? ` Ниша: ${input.niche}.` : ''}\n` +
+    'Если описание пустое — придумай по опыту и нише. Подчеркни выгоду для заказчика.'
+  const res = await neuroJson<ProfileImprovement>(system, user, 500)
+  if (!res) return null
+  return {
+    bio: typeof res.bio === 'string' ? res.bio.trim() : '',
+    services: typeof res.services === 'string' ? res.services.trim() : '',
+  }
+}

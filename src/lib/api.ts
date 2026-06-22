@@ -350,3 +350,51 @@ export async function neuroChat(
   })
   return res.ok && res.data?.ok ? { ok: true, reply: res.data.reply } : { ok: false, error: res.data?.error ?? 'network' }
 }
+
+// ===== PRO: AI-отклик / разбор заказа / улучшение профиля =====
+export interface OrderRisk {
+  level: 'low' | 'medium' | 'high'
+  flags: string[]
+  ask: string[]
+  note: string
+}
+
+export async function neuroRespond(
+  order: { title: string; description: string; budget: number; niche: string; recommended: number },
+  profile: { years: number; tier: string; name: string },
+): Promise<{ ok: boolean; text?: string; price?: number; error?: string }> {
+  const res = await api<{ ok: boolean; text: string; price: number; error?: string }>('/api/neuro/respond', {
+    method: 'POST',
+    body: { order, profile },
+    timeoutMs: 45000,
+  })
+  return res.ok && res.data?.ok ? { ok: true, text: res.data.text, price: res.data.price } : { ok: false, error: res.data?.error ?? 'network' }
+}
+
+export async function neuroAnalyzeOrder(order: {
+  id: string
+  title: string
+  description: string
+  budget: number
+  recommended: number
+}): Promise<{ ok: boolean; risk?: OrderRisk; error?: string }> {
+  const res = await api<{ ok: boolean; risk: OrderRisk; error?: string }>('/api/neuro/analyze-order', {
+    method: 'POST',
+    body: { order },
+    timeoutMs: 45000,
+  })
+  return res.ok && res.data?.ok ? { ok: true, risk: res.data.risk } : { ok: false, error: res.data?.error ?? 'network' }
+}
+
+export async function neuroImproveProfile(input: {
+  bio: string
+  years: number
+  niche: string
+}): Promise<{ ok: boolean; bio?: string; services?: string; error?: string }> {
+  const res = await api<{ ok: boolean; bio: string; services: string; error?: string }>('/api/neuro/improve-profile', {
+    method: 'POST',
+    body: input,
+    timeoutMs: 45000,
+  })
+  return res.ok && res.data?.ok ? { ok: true, bio: res.data.bio, services: res.data.services } : { ok: false, error: res.data?.error ?? 'network' }
+}

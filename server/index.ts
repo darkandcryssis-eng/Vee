@@ -33,7 +33,7 @@ import {
   revokeSubscription,
 } from './subscription'
 import { computeScore, levelFromScore, ARENA_COOLDOWN_MS, ARENA_DAILY_CAP, arenaDayKey } from './scoring'
-import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CLIENT_COACH_SYSTEM, NEURO_CHAT_SYSTEM, type ChatMsg } from './neuro'
+import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CLIENT_COACH_SYSTEM, NEURO_CHAT_SYSTEM, generateResponse, analyzeOrderRisk, improveProfile, type ChatMsg } from './neuro'
 import { neuroConfigured } from './config'
 import crypto from 'node:crypto'
 import type { ArenaStats, MarketListing } from './db'
@@ -656,6 +656,59 @@ app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedR
   })
   if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
   res.json({ ok: true, reply })
+})
+
+// ---- PRO: AI-отклик под заказ ----
+app.post('/api/neuro/respond', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
+  if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+  const o = req.body?.order ?? {}
+  const p = req.body?.profile ?? {}
+  const order = {
+    title: String(o.title ?? '').slice(0, 300),
+    description: String(o.description ?? '').slice(0, 1500),
+    budget: Math.max(0, Math.round(Number(o.budget) || 0)),
+    niche: String(o.niche ?? '').slice(0, 60),
+    recommended: Math.max(0, Math.round(Number(o.recommended) || 0)),
+  }
+  if (!order.title && !order.description) return res.status(400).json({ ok: false, error: 'no_order' })
+  const profile = {
+    years: Math.max(0, Math.min(60, Number(p.years) || 0)),
+    tier: String(p.tier ?? 'novice').slice(0, 20),
+    name: String(p.name ?? '').slice(0, 40),
+  }
+  const result = await generateResponse(order, profile)
+  if (!result) return res.status(502).json({ ok: false, error: 'neuro_failed' })
+  res.json({ ok: true, ...result })
+})
+
+// ---- PRO: разбор заказа (риск-скоринг) ----
+app.post('/api/neuro/analyze-order', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
+  if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+  const o = req.body?.order ?? {}
+  const order = {
+    id: String(o.id ?? '').slice(0, 80) || 'tmp',
+    title: String(o.title ?? '').slice(0, 300),
+    description: String(o.description ?? '').slice(0, 1500),
+    budget: Math.max(0, Math.round(Number(o.budget) || 0)),
+    recommended: Math.max(0, Math.round(Number(o.recommended) || 0)),
+  }
+  if (!order.title && !order.description) return res.status(400).json({ ok: false, error: 'no_order' })
+  const risk = await analyzeOrderRisk(order)
+  if (!risk) return res.status(502).json({ ok: false, error: 'neuro_failed' })
+  res.json({ ok: true, risk })
+})
+
+// ---- PRO: AI-улучшение профиля ----
+app.post('/api/neuro/improve-profile', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
+  if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+  const input = {
+    bio: String(req.body?.bio ?? '').slice(0, 800),
+    years: Math.max(0, Math.min(60, Number(req.body?.years) || 0)),
+    niche: String(req.body?.niche ?? '').slice(0, 60),
+  }
+  const result = await improveProfile(input)
+  if (!result) return res.status(502).json({ ok: false, error: 'neuro_failed' })
+  res.json({ ok: true, ...result })
 })
 
 // ============================================================

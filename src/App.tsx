@@ -314,7 +314,14 @@ export default function App() {
           </motion.div>
         </AnimatePresence>
       </main>
-      {respondOrder && <ResponseModal order={respondOrder} onClose={() => setRespondOrder(null)} />}
+      {respondOrder && (
+        <ResponseModal
+          order={respondOrder}
+          canNeuro={!!subscription?.neuro}
+          proUrl={subscription?.proUrl ?? ''}
+          onClose={() => setRespondOrder(null)}
+        />
+      )}
       <Toast />
     </div>
   )

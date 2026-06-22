@@ -2,8 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { EXCHANGES, EXPERIENCE_STATUSES, experienceStatus } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
 import { levelFromScore, scoreFrom } from '@/data/templates'
-import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconBell, IconStar } from '@/components/icons'
-import { fetchMe, pinChange, setBiometric, setPush, type SecurityState, type SubscriptionState } from '@/lib/api'
+import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconBell, IconStar, IconSparkle } from '@/components/icons'
+import { fetchMe, pinChange, setBiometric, setPush, neuroImproveProfile, type SecurityState, type SubscriptionState } from '@/lib/api'
 import { biometricAvailable, enableBiometricWithPin, haptic } from '@/lib/telegram'
 
 const DAYS = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
@@ -108,6 +108,24 @@ export default function ProfileScreen() {
     const activeDays = Object.values(launchLog).filter((v) => v > 0).length
     return { weeks, periodTotal, maxCount, todayCount, last7, activeDays }
   }, [launchLog])
+
+  // ---- AI-улучшение профиля (PRO) ----
+  const [aiProfileBusy, setAiProfileBusy] = useState(false)
+  const [aiProfileMsg, setAiProfileMsg] = useState('')
+  const improveWithAI = async () => {
+    if (aiProfileBusy) return
+    setAiProfileBusy(true)
+    setAiProfileMsg('')
+    const res = await neuroImproveProfile({ bio: profile.bio || '', years: profile.years, niche: '' })
+    setAiProfileBusy(false)
+    if (res.ok) {
+      updateProfile({ bio: res.bio || profile.bio, services: res.services || profile.services })
+      haptic('success')
+      setAiProfileMsg('Готово ✓')
+    } else {
+      setAiProfileMsg(res.error === 'pro_required' ? 'Доступно в KantHUB PRO' : 'Не удалось улучшить, попробуй ещё раз')
+    }
+  }
 
   // ---- Безопасность ----
   const [security, setSecurity] = useState<SecurityState | null>(null)
@@ -429,6 +447,52 @@ export default function ProfileScreen() {
                   </button>
                 </div>
               </div>
+            </div>
+
+            <div className="ai-profile-card">
+              <div className="ai-profile-head">
+                <div>
+                  <b>Профиль с AI</b>
+                  <span>Продающее описание о себе и услугах</span>
+                </div>
+                {sub.isPro ? (
+                  <button className="ai-btn" onClick={improveWithAI} disabled={aiProfileBusy}>
+                    <IconSparkle width={15} height={15} />
+                    {aiProfileBusy ? 'Улучшаю…' : 'Улучшить с AI'}
+                  </button>
+                ) : (
+                  <span className="ai-pro-tag">PRO</span>
+                )}
+              </div>
+              <label className="ai-profile-field">
+                <span>О себе</span>
+                <textarea
+                  value={profile.bio}
+                  onChange={(e) => updateProfile({ bio: e.target.value })}
+                  rows={3}
+                  placeholder="Коротко о себе как о монтажёре…"
+                />
+              </label>
+              <label className="ai-profile-field">
+                <span>Услуги</span>
+                <textarea
+                  value={profile.services}
+                  onChange={(e) => updateProfile({ services: e.target.value })}
+                  rows={3}
+                  placeholder="Что делаешь: Reels, motion, цветокор…"
+                />
+              </label>
+              {!sub.isPro && (
+                <div className="settings-note">
+                  AI-улучшение профиля доступно на тарифе PRO.{' '}
+                  {sub.proUrl && (
+                    <a href={sub.proUrl} target="_blank" rel="noreferrer">
+                      Перейти на PRO
+                    </a>
+                  )}
+                </div>
+              )}
+              {aiProfileMsg && <div className="settings-note">{aiProfileMsg}</div>}
             </div>
           </>
         )}
