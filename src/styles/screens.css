@@ -2722,6 +2722,204 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  padding: 16px 20px 14px;
+}
+.neuro-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: 14px;
+}
+
+/* ---- Сайдбар с папками чатов ---- */
+.neuro-sidebar {
+  flex: 0 0 220px;
+  width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 12px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+  border: 1px solid var(--glass-border);
+  backdrop-filter: blur(var(--blur));
+  -webkit-backdrop-filter: blur(var(--blur));
+  overflow-y: auto;
+}
+.neuro-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-2);
+  letter-spacing: 0.02em;
+}
+.neuro-sidebar-title svg {
+  color: var(--accent);
+}
+.neuro-newchat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--text-1);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.18s ease, transform 0.08s ease;
+}
+.neuro-newchat:hover {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+.neuro-newchat:active {
+  transform: scale(0.97);
+}
+.neuro-folders {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.neuro-folder-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  margin-bottom: 7px;
+}
+.neuro-folder-head svg {
+  color: var(--accent);
+}
+.neuro-folder-add {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: none;
+  background: var(--surface-3);
+  color: var(--text-2);
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.neuro-folder-add:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.neuro-folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.neuro-folder-empty {
+  font-size: 12px;
+  color: var(--text-3);
+  opacity: 0.6;
+  margin: 2px 4px;
+}
+.neuro-chat-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--text-2);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.neuro-chat-item:hover {
+  background: var(--surface-2);
+}
+.neuro-chat-item.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--text-1);
+}
+.neuro-chat-item-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.neuro-chat-item-del {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  color: var(--text-3);
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+.neuro-chat-item:hover .neuro-chat-item-del {
+  opacity: 1;
+}
+.neuro-chat-item-del:hover {
+  color: #ff7a7a;
+  background: color-mix(in srgb, #ff4d4d 18%, transparent);
+}
+
+/* ---- Кнопка-меню и затемнение (мобильный drawer) ---- */
+.neuro-scrim {
+  display: none;
+}
+.neuro-menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--glass-border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  cursor: pointer;
+}
+.neuro-menu-btn.floating {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  z-index: 3;
+}
+.neuro-chat-badge {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+.neuro-chat-badge.client {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ---- Основная область чата ---- */
+.neuro-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 .neuro-hero {
   flex: 1;
@@ -2838,9 +3036,12 @@
 }
 .neuro-chat-top {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   position: sticky;
   top: 0;
+  padding-bottom: 6px;
 }
 .neuro-clear {
   font-size: 12px;
@@ -2868,6 +3069,17 @@
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
+  animation: neuro-msg-in 0.32s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+@keyframes neuro-msg-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .neuro-msg.user {
   align-self: flex-end;
@@ -3033,6 +3245,47 @@
   justify-content: center;
 }
 
+/* ---- Мобильный/узкий режим: сайдбар как выезжающая панель ---- */
+@media (max-width: 720px) {
+  .neuro-sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 5;
+    flex: 0 0 240px;
+    width: 240px;
+    max-width: 82%;
+    transform: translateX(-108%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+  }
+  .neuro-layout.open .neuro-sidebar {
+    transform: translateX(0);
+  }
+  .neuro-layout.open .neuro-scrim {
+    display: block;
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    background: rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+    animation: neuro-scrim-in 0.2s ease;
+  }
+  .neuro-menu-btn {
+    display: inline-flex;
+  }
+  .neuro-layout {
+    position: relative;
+    gap: 0;
+  }
+}
+@keyframes neuro-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* ===== Настройки уведомлений (категории) ===== */
 .notify-card {
   display: flex;
@@ -3134,6 +3387,8 @@
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
+  max-height: 100dvh;
+  overflow-y: auto;
   max-width: 760px;
   margin: 0 auto;
   padding: 22px 18px 18px;

@@ -496,17 +496,27 @@ export default function ProfileScreen() {
               </div>
             )}
 
-            {/* Кнопка продления/оформления — показываем всегда, когда настроена ссылка Tribute. */}
-            {sub.subscribeUrl ? (
-              <a className="btn-primary sub-cta" href={sub.subscribeUrl} target="_blank" rel="noreferrer">
-                <IconBolt width={15} height={15} />
-                {sub.owner ? 'Управление подпиской' : sub.active ? 'Продлить подписку' : 'Оформить подписку'}
-              </a>
-            ) : (
-              <div className="settings-note">
-                Кнопка оплаты появится после настройки Tribute: задай переменную <code>TRIBUTE_SUBSCRIBE_URL</code> в <code>.env.local</code> на сервере.
-              </div>
-            )}
+            {/* Кнопка продления/оформления — показываем всегда, когда настроена ссылка Tribute.
+                Для PRO-подписчика продление идёт по PRO-ссылке, а не по базовой. */}
+            {(() => {
+              const renewUrl = sub.isPro && !sub.owner ? sub.proUrl || sub.subscribeUrl : sub.subscribeUrl
+              return renewUrl ? (
+                <a className="btn-primary sub-cta" href={renewUrl} target="_blank" rel="noreferrer">
+                  <IconBolt width={15} height={15} />
+                  {sub.owner
+                    ? 'Управление подпиской'
+                    : sub.active
+                      ? sub.isPro
+                        ? 'Продлить PRO'
+                        : 'Продлить подписку'
+                      : 'Оформить подписку'}
+                </a>
+              ) : (
+                <div className="settings-note">
+                  Кнопка оплаты появится после настройки Tribute: задай переменную <code>TRIBUTE_SUBSCRIBE_URL</code> в <code>.env.local</code> на сервере.
+                </div>
+              )
+            })()}
 
             {/* Апгрейд на PRO (доступ к «Нейро») — если ещё не PRO и не владелец. */}
             {!sub.isPro && (

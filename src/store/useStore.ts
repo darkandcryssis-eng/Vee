@@ -20,6 +20,15 @@ export interface NeuroMsg {
   hidden?: boolean
 }
 
+/** Отдельный чат-сессия с «Нейро» (заказчик или помощник). */
+export interface NeuroChat {
+  id: string
+  mode: 'client' | 'chat'
+  title: string
+  messages: NeuroMsg[]
+  updatedAt: number
+}
+
 export interface FeedFilters {
   mode: 'all' | 'saved'
   sourceFilter: string
@@ -114,7 +123,8 @@ interface KantState {
   bgSpeed: number
 
   // neuro
-  neuroHistory: { client: NeuroMsg[]; chat: NeuroMsg[] }
+  neuroChats: NeuroChat[]
+  activeChatId: string | null
 
   // onboarding/tutorial
   tutorialSeen: boolean
@@ -143,8 +153,11 @@ interface KantState {
   setAccentColor: (color: string) => void
   setAppOpacity: (opacity: number) => void
   setBgSpeed: (speed: number) => void
-  setNeuroHistory: (mode: 'client' | 'chat', messages: NeuroMsg[]) => void
-  clearNeuroHistory: (mode: 'client' | 'chat') => void
+  createNeuroChat: (mode: 'client' | 'chat') => string
+  setActiveChat: (id: string | null) => void
+  setChatMessages: (chatId: string, messages: NeuroMsg[]) => void
+  renameNeuroChat: (chatId: string, title: string) => void
+  deleteNeuroChat: (chatId: string) => void
   setTutorialSeen: (seen: boolean) => void
   clearNewOrders: () => void
   addXp: (amount: number, reason?: string) => void
@@ -209,7 +222,8 @@ export const useStore = create<KantState>()(
       appOpacity: 1,
       bgSpeed: 0.3,
 
-      neuroHistory: { client: [], chat: [] },
+      neuroChats: [],
+      activeChatId: null,
       tutorialSeen: false,
 
       screen: 'orders',
@@ -404,9 +418,47 @@ export const useStore = create<KantState>()(
       setAccentColor: (accentColor) => set({ accentColor }),
       setAppOpacity: (appOpacity) => set({ appOpacity: Math.min(1, Math.max(0, appOpacity)) }),
       setBgSpeed: (bgSpeed) => set({ bgSpeed: Math.min(2, Math.max(0, bgSpeed)) }),
-      setNeuroHistory: (mode, messages) =>
-        set((s) => ({ neuroHistory: { ...s.neuroHistory, [mode]: messages.slice(-40) } })),
-      clearNeuroHistory: (mode) => set((s) => ({ neuroHistory: { ...s.neuroHistory, [mode]: [] } })),
+      createNeuroChat: (mode) => {
+        const id = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+        const chat: NeuroChat = {
+          id,
+          mode,
+          title: mode === 'client' ? 'Новый диалог' : 'Новый чат',
+          messages: [],
+          updatedAt: Date.now(),
+        }
+        set((s) => ({ neuroChats: [chat, ...s.neuroChats], activeChatId: id }))
+        return id
+      },
+      setActiveChat: (activeChatId) => set({ activeChatId }),
+      setChatMessages: (chatId, messages) =>
+        set((s) => ({
+          neuroChats: s.neuroChats.map((c) => {
+            if (c.id !== chatId) return c
+            const trimmed = messages.slice(-60)
+            // Заголовок чата — из первого видимого сообщения пользователя.
+            let title = c.title
+            if (c.title === 'Новый диалог' || c.title === 'Новый чат') {
+              const firstUser = trimmed.find((m) => m.role === 'user' && !m.hidden)
+              if (firstUser) {
+                title = firstUser.content.trim().slice(0, 40) || title
+              }
+            }
+            return { ...c, messages: trimmed, title, updatedAt: Date.now() }
+          }),
+        })),
+      renameNeuroChat: (chatId, title) =>
+        set((s) => ({
+          neuroChats: s.neuroChats.map((c) => (c.id === chatId ? { ...c, title: title.slice(0, 60) } : c)),
+        })),
+      deleteNeuroChat: (chatId) =>
+        set((s) => {
+          const neuroChats = s.neuroChats.filter((c) => c.id !== chatId)
+          return {
+            neuroChats,
+            activeChatId: s.activeChatId === chatId ? neuroChats[0]?.id ?? null : s.activeChatId,
+          }
+        }),
       setTutorialSeen: (tutorialSeen) => set({ tutorialSeen }),
       clearNewOrders: () => set({ newOrdersCount: 0 }),
 
@@ -539,7 +591,8 @@ export const useStore = create<KantState>()(
           accentColor: '#7c4dff',
           appOpacity: 1,
           bgSpeed: 0.3,
-          neuroHistory: { client: [], chat: [] },
+          neuroChats: [],
+          activeChatId: null,
           tutorialSeen: false,
           screen: 'orders',
           toast: null,

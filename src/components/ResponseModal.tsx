@@ -19,15 +19,29 @@ function yearsWord(n: number) {
   return 'лет'
 }
 
-/** Ищет в тексте заказа Telegram-контакт заказчика (@username), исключая сам канал. */
-function extractContactUsername(text: string, excludeSlug?: string): string | null {
+/** Ищет прямой контакт заказчика: t.me-ссылку или @username в тексте (не канал-источник, не бот). */
+function extractCustomerContact(text: string, excludeSlug?: string): { username: string; url: string } | null {
   const exclude = (excludeSlug ?? '').toLowerCase()
-  const matches = [...text.matchAll(/@([a-zA-Z][a-zA-Z0-9_]{4,31})/g)].map((m) => m[1])
-  const found = matches.find((u) => {
+  const SERVICE = new Set(['joinchat', 'share', 'addstickers', 'addlist', 'proxy', 'socks', 's', 'iv'])
+  const isBad = (u: string) => {
     const low = u.toLowerCase()
-    return low !== exclude && !low.endsWith('bot')
-  })
-  return found ?? null
+    return !low || low === exclude || low.endsWith('bot') || SERVICE.has(low)
+  }
+  // 1) Явные ссылки t.me/username (приватные ссылки t.me/+… и /joinchat пропускаем).
+  const links = [...text.matchAll(/t\.me\/(\+?[a-zA-Z0-9_]{4,32})/g)].map((m) => m[1])
+  for (const u of links) {
+    if (u.startsWith('+')) continue
+    if (!isBad(u)) return { username: u, url: `https://t.me/${u}` }
+  }
+  // 2) @username рядом с «контактным» словом — наиболее вероятный контакт заказчика.
+  const near = text.match(
+    /(?:пис(?:ать|ьмо)?|пиши(?:те)?|связ|контакт|по\s+вопрос|отклик|тг|telegram|телеграм|dm|личк|\bлс\b|в\s+л\.?с)[^@\n]{0,40}@([a-zA-Z][a-zA-Z0-9_]{4,31})/i,
+  )
+  if (near && !isBad(near[1])) return { username: near[1], url: `https://t.me/${near[1]}` }
+  // 3) Иначе — первый подходящий @username из текста.
+  const mentions = [...text.matchAll(/@([a-zA-Z][a-zA-Z0-9_]{4,31})/g)].map((m) => m[1])
+  const found = mentions.find((u) => !isBad(u))
+  return found ? { username: found, url: `https://t.me/${found}` } : null
 }
 
 export default function ResponseModal({ order, onClose, canNeuro = false, proUrl = '' }: { order: Order; onClose: () => void; canNeuro?: boolean; proUrl?: string }) {
@@ -39,10 +53,11 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
   const ex = exchangeById(order.exchangeId)
   const orderTier = tierMeta(order.tier)
   const isTelegramSource = ex.type === 'telegram'
-  const contactUser = useMemo(
-    () => (isTelegramSource ? extractContactUsername(`${order.title}\n${order.description}`, ex.parserSlug) : null),
+  const contact = useMemo(
+    () => (isTelegramSource ? extractCustomerContact(`${order.title}\n${order.description}`, ex.parserSlug) : null),
     [isTelegramSource, order.title, order.description, ex.parserSlug],
   )
+
   const priceAnalysis = useMemo(
     () => analyzeMarketFloor(order, discoveredOrders ?? []),
     [order, discoveredOrders],
@@ -139,9 +154,9 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
     } catch {
       // буфер недоступен — всё равно открываем цель
     }
-    // Открываем РОВНО пост/страницу этого заказа (а не угаданный из текста контакт —
-    // из-за этого раньше мог открыться чужой канал/вакансия).
-    openExternal(order.url)
+    // Если в заказе есть контакт заказчика (@username / t.me-ссылка) — открываем ЧАТ с ним напрямую.
+    // Иначе открываем сам пост/страницу заказа.
+    openExternal(contact?.url || order.url)
     onClose()
   }
 
@@ -313,25 +328,38 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
         </div>
 
         <div className="modal-foot">
-          <a
-            className="btn-ghost"
-            href={order.url}
-            onClick={handleExternalClick(order.url)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <IconExternal width={15} height={15} />
-            Открыть на {ex.name}
-          </a>
+          {contact ? (
+            <a
+              className="btn-ghost"
+              href={contact.url}
+              onClick={handleExternalClick(contact.url)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <IconExternal width={15} height={15} />
+              Чат с @{contact.username}
+            </a>
+          ) : (
+            <a
+              className="btn-ghost"
+              href={order.url}
+              onClick={handleExternalClick(order.url)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <IconExternal width={15} height={15} />
+              Открыть на {ex.name}
+            </a>
+          )}
           <div className="modal-foot-send">
             <span className="send-hint">
-              {contactUser
-                ? `Текст скопирован. Откроется пост заказа — там контакт @${contactUser}, вставь и отправь`
+              {contact
+                ? `Текст скопирован — откроется чат с заказчиком @${contact.username}, вставь и отправь`
                 : 'Текст скопирован — откроется заказ, вставь и отправь'}
             </span>
             <button className="btn-primary" onClick={submit} disabled={isInvalidPrice}>
               <IconBolt width={16} height={16} />
-              Откликнуться
+              {contact ? 'Написать заказчику' : 'Откликнуться'}
             </button>
           </div>
         </div>
