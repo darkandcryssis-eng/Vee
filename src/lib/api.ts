@@ -339,17 +339,31 @@ export interface NeuroMessage {
   content: string
 }
 
+export interface NeuroUsage {
+  used: number
+  limit: number
+  unlimited: boolean
+}
+
 export async function neuroChat(
   mode: 'client' | 'chat',
   messages: NeuroMessage[],
   coach = false,
-): Promise<{ ok: boolean; reply?: string; error?: string }> {
-  const res = await api<{ ok: boolean; reply: string; error?: string }>('/api/neuro/chat', {
+): Promise<{ ok: boolean; reply?: string; error?: string; usage?: NeuroUsage }> {
+  const res = await api<{ ok: boolean; reply: string; error?: string; usage?: NeuroUsage }>('/api/neuro/chat', {
     method: 'POST',
     body: { mode, messages, coach },
     timeoutMs: 45000,
   })
-  return res.ok && res.data?.ok ? { ok: true, reply: res.data.reply } : { ok: false, error: res.data?.error ?? 'network' }
+  if (res.ok && res.data?.ok) return { ok: true, reply: res.data.reply, usage: res.data.usage }
+  // При превышении лимита сервер отдаёт usage вместе с ошибкой.
+  return { ok: false, error: res.data?.error ?? 'network', usage: res.data?.usage }
+}
+
+export async function fetchNeuroUsage(): Promise<NeuroUsage | null> {
+  const res = await api<{ ok: boolean; used: number; limit: number; unlimited: boolean }>('/api/neuro/usage')
+  if (res.ok && res.data?.ok) return { used: res.data.used, limit: res.data.limit, unlimited: res.data.unlimited }
+  return null
 }
 
 // ===== PRO: AI-отклик / разбор заказа / улучшение профиля =====

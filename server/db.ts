@@ -63,6 +63,8 @@ export interface AuthUser {
   notifyNiches?: string[]
   subscription?: Subscription | null
   arena?: ArenaStats | null
+  /** Дневной лимит сообщений «Нейро» (бережём токены). */
+  neuroUsage?: { day: string; count: number } | null
 }
 
 export interface KantDb {

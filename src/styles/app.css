@@ -391,15 +391,9 @@
   align-items: flex-end;
   gap: 24px;
   min-height: 178px;
-  padding: 24px 28px;
+  padding: 22px 24px;
   border-radius: var(--radius-xl);
-  background:
-    linear-gradient(130deg, rgba(8, 7, 13, 0.66) 0%, rgba(12, 10, 22, 0.55) 60%, color-mix(in srgb, var(--accent) 16%, rgba(12, 10, 22, 0.55)) 100%);
-  backdrop-filter: blur(var(--blur));
-  -webkit-backdrop-filter: blur(var(--blur));
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-soft);
-  margin-bottom: 14px;
+  margin-bottom: 18px;
 }
 .orders-hero > * {
   position: relative;

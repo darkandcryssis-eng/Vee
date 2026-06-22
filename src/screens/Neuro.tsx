@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { neuroChat, fetchMe, type NeuroMessage, type SubscriptionState } from '@/lib/api'
+import { neuroChat, fetchMe, fetchNeuroUsage, type NeuroMessage, type SubscriptionState, type NeuroUsage } from '@/lib/api'
 import { useStore, type NeuroMsg, type NeuroChat } from '@/store/useStore'
 import {
   IconSparkle,
@@ -30,7 +30,39 @@ function Mascot() {
   return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="KantHUB" onError={() => setErr(true)} />
 }
 
-/** Убираем сырой markdown из ответа модели (звёздочки, решётки, бэктики). */
+/** Минималистичное кольцо остатка дневного лимита сообщений Нейро. */
+function UsageRing({ usage }: { usage: NeuroUsage }) {
+  const r = 11
+  const circ = 2 * Math.PI * r
+  const used = Math.min(usage.used, usage.limit)
+  const remaining = usage.unlimited ? Infinity : Math.max(0, usage.limit - usage.used)
+  const ratio = usage.unlimited ? 0 : used / usage.limit
+  const low = !usage.unlimited && remaining <= 5
+  const title = usage.unlimited
+    ? 'Без лимита'
+    : `Осталось ${remaining} из ${usage.limit} сообщений Нейро сегодня`
+  return (
+    <div className={`neuro-usage ${low ? 'low' : ''}`} title={title}>
+      <svg width="28" height="28" viewBox="0 0 28 28">
+        <circle className="neuro-usage-track" cx="14" cy="14" r={r} />
+        {!usage.unlimited && (
+          <circle
+            className="neuro-usage-arc"
+            cx="14"
+            cy="14"
+            r={r}
+            strokeDasharray={circ}
+            strokeDashoffset={circ * (1 - ratio)}
+            transform="rotate(-90 14 14)"
+          />
+        )}
+      </svg>
+      <span className="neuro-usage-label">{usage.unlimited ? '∞' : remaining}</span>
+    </div>
+  )
+}
+
+
 function stripMarkdown(text: string): string {
   return text
     .replace(/```[a-z]*\n?/gi, '')
@@ -137,6 +169,7 @@ export default function NeuroScreen() {
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [typing, setTyping] = useState<{ chatId: string; text: string } | null>(null)
+  const [usage, setUsage] = useState<NeuroUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -144,6 +177,7 @@ export default function NeuroScreen() {
       if (res.ok && res.subscription) setSub(res.subscription)
       setSubLoading(false)
     })
+    fetchNeuroUsage().then((u) => u && setUsage(u))
   }, [])
 
   const activeChat = useMemo(
@@ -186,9 +220,12 @@ export default function NeuroScreen() {
     const payload: NeuroMessage[] = next.map((m) => ({ role: m.role, content: m.content }))
     const res = await neuroChat(sendMode, payload, sendMode === 'client' && stopMode)
     setBusy(false)
+    if (res.usage) setUsage(res.usage)
     if (res.ok && res.reply) {
       setChatMessages(chatId, [...next, { role: 'assistant', content: res.reply }])
       setTyping({ chatId, text: res.reply }) // запускаем анимацию печати последнего ответа
+    } else if (res.error === 'limit_reached') {
+      setError('Дневной лимит сообщений Нейро исчерпан. Возвращайся завтра — лимит обновится.')
     } else {
       setError(
         res.error === 'neuro_not_configured'
@@ -329,6 +366,7 @@ export default function NeuroScreen() {
                   <IconMenu width={16} height={16} />
                 </button>
                 <span className={`neuro-chat-badge ${mode}`}>{MODE_LABEL[mode]}</span>
+                {usage && <UsageRing usage={usage} />}
               </div>
 
               {visible.length === 0 && !busy ? (
@@ -366,6 +404,11 @@ export default function NeuroScreen() {
               <button className="neuro-menu-btn floating" onClick={() => setSidebarOpen(true)} aria-label="История">
                 <IconMenu width={16} height={16} />
               </button>
+              {usage && (
+                <div className="neuro-hero-usage">
+                  <UsageRing usage={usage} />
+                </div>
+              )}
               <div className="neuro-mascot">
                 <Mascot />
               </div>

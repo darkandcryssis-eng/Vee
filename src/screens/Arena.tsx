@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
-import { ACHIEVEMENTS, BG_THEMES, levelFromScore, scoreFrom } from '@/data/templates'
+import { ACHIEVEMENTS, levelFromScore, scoreFrom } from '@/data/templates'
 import { useStore } from '@/store/useStore'
 import { arenaOverview, arenaComplete, type ArenaEntry } from '@/lib/api'
 import { IconFire, IconCheck, IconUsers, IconBolt, IconClock } from '@/components/icons'
@@ -15,8 +15,6 @@ export default function ArenaScreen() {
   const sentResponses = useStore((s) => s.sentResponses)
   const unlocked = useStore((s) => s.unlockedAchievements)
   const profile = useStore((s) => s.profile)
-  const accentColor = useStore((s) => s.accentColor)
-  const setAccentColor = useStore((s) => s.setAccentColor)
 
   const [showAllAchievements, setShowAllAchievements] = useState(false)
   const [board, setBoard] = useState<ArenaEntry[]>([])
@@ -239,28 +237,38 @@ export default function ArenaScreen() {
 
           <div className="ach-card">
             <div className="theme-head">
-              <h3>Темы оформления</h3>
-              <span>открываются по уровню</span>
+              <h3>Награды месяца</h3>
+              <span>топ-3 в конце месяца</span>
             </div>
-            <div className="theme-grid">
-              {BG_THEMES.map((t) => {
-                const locked = lvl.level < t.minLevel
-                const active = accentColor.toLowerCase() === t.accent.toLowerCase()
-                return (
-                  <button
-                    key={t.id}
-                    className={`theme-chip ${active ? 'active' : ''} ${locked ? 'locked' : ''}`}
-                    onClick={() => !locked && setAccentColor(t.accent)}
-                    disabled={locked}
-                    style={{ ['--tc' as string]: t.accent }}
-                  >
-                    <span className="theme-dot" />
-                    <span className="theme-name">{t.name}</span>
-                    <span className="theme-lock">{locked ? `LVL ${t.minLevel}` : active ? '✓' : ''}</span>
-                  </button>
-                )
-              })}
+            <div className="reward-list">
+              <div className="reward-row reward-1">
+                <span className="reward-place">1</span>
+                <div className="reward-info">
+                  <b>Подписка на месяц</b>
+                  <span>первое место в лидерборде</span>
+                </div>
+                <span className="reward-medal">🥇</span>
+              </div>
+              <div className="reward-row reward-2">
+                <span className="reward-place">2</span>
+                <div className="reward-info">
+                  <b>Подписка на 2 недели</b>
+                  <span>второе место в лидерборде</span>
+                </div>
+                <span className="reward-medal">🥈</span>
+              </div>
+              <div className="reward-row reward-3">
+                <span className="reward-place">3</span>
+                <div className="reward-info">
+                  <b>Подписка на неделю</b>
+                  <span>третье место в лидерборде</span>
+                </div>
+                <span className="reward-medal">🥉</span>
+              </div>
             </div>
+            <p className="reward-note">
+              Чтобы подтвердить честность, отправь в поддержку скриншоты выполненных заказов.
+            </p>
           </div>
 
           <div className="ach-card">

@@ -100,6 +100,9 @@ function requireNeuro(req: AuthedRequest, res: Response, next: NextFunction) {
   return res.status(402).json({ ok: false, error: 'pro_required', proUrl: TRIBUTE_PRO_SUBSCRIBE_URL })
 }
 
+/** Дневной лимит сообщений «Нейро» на пользователя (бережём токены ИИ). */
+const NEURO_DAILY_LIMIT = 50
+
 /** Доступ только владельцу/админу (по SUBSCRIPTION_OWNER_IDS). */
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
   if (req.authUser && SUBSCRIPTION_OWNER_IDS.includes(req.authUser.telegramId)) return next()
@@ -656,8 +659,28 @@ function isFeedQuery(text: string): boolean {
   )
 }
 
+app.get('/api/neuro/usage', requireSession(2), requireNeuro, (req: AuthedRequest, res: Response) => {
+  const me = req.authUser!
+  const today = new Date().toISOString().slice(0, 10)
+  const unlimited = SUBSCRIPTION_OWNER_IDS.includes(me.telegramId)
+  const used = me.neuroUsage && me.neuroUsage.day === today ? me.neuroUsage.count : 0
+  res.json({ ok: true, used, limit: NEURO_DAILY_LIMIT, unlimited })
+})
+
 app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
   if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+
+  // Дневной лимит сообщений «Нейро» — бережём токены. Владельцу — без лимита.
+  const me = req.authUser!
+  const today = new Date().toISOString().slice(0, 10)
+  const ownerUnlimited = SUBSCRIPTION_OWNER_IDS.includes(me.telegramId)
+  const usedToday = me.neuroUsage && me.neuroUsage.day === today ? me.neuroUsage.count : 0
+  if (!ownerUnlimited && usedToday >= NEURO_DAILY_LIMIT) {
+    return res
+      .status(429)
+      .json({ ok: false, error: 'limit_reached', usage: { used: usedToday, limit: NEURO_DAILY_LIMIT, unlimited: false } })
+  }
+
   const mode = req.body?.mode === 'chat' ? 'chat' : 'client'
   const coach = mode === 'client' && req.body?.coach === true
   const rawHistory = Array.isArray(req.body?.messages) ? req.body.messages : []
@@ -689,10 +712,25 @@ app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedR
   messages.push(...history)
   const reply = await neuroChat(messages, {
     temperature: mode === 'chat' ? 0.5 : 0.9,
-    maxTokens: 700,
+    // Чат-помощник пишет развёрнутые ответы (план, шаблоны) — даём больше, чтобы не обрезалось.
+    // Нейро-заказчик отвечает как живой человек — короче.
+    maxTokens: mode === 'chat' ? 1800 : 900,
   })
   if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
-  res.json({ ok: true, reply })
+
+  // Засчитываем сообщение в дневной лимит (кроме владельца) и возвращаем актуальный остаток.
+  let used = usedToday
+  if (!ownerUnlimited) {
+    updateDb((db) => {
+      const u = db.users.find((x) => x.telegramId === me.telegramId)
+      if (u) {
+        const base = u.neuroUsage && u.neuroUsage.day === today ? u.neuroUsage.count : 0
+        u.neuroUsage = { day: today, count: base + 1 }
+      }
+    })
+    used = usedToday + 1
+  }
+  res.json({ ok: true, reply, usage: { used, limit: NEURO_DAILY_LIMIT, unlimited: ownerUnlimited } })
 })
 
 // ---- PRO: AI-отклик под заказ ----

@@ -89,6 +89,10 @@ const TG_SOURCES: ParserSource[] = [
   { id: 'tg-reelstinder', name: 'Reels Tinder', short: 'RT', color: '#fb7185', slug: 'reelsmaker_tinder', channelUrl: 'https://t.me/reelsmaker_tinder' },
   { id: 'tg-panteon', name: 'Пантеон', short: 'PN', color: '#a78bfa', slug: 'Panteon_WORK', channelUrl: 'https://t.me/Panteon_WORK' },
   { id: 'tg-reelstavern', name: 'Таверна Reels', short: 'TR', color: '#22d3ee', slug: 'vakansii_reelsmaker', channelUrl: 'https://t.me/vakansii_reelsmaker', kind: 'group', seedPostId: 4000, scanCount: 90 },
+  // Проверены диагностикой (публичное превью + реальные заказы по монтажу/reels):
+  { id: 'tg-montajzakazy', name: 'Заказы Монтаж', short: 'ЗМ', color: '#f59e0b', slug: 'montaj_zakazy', channelUrl: 'https://t.me/montaj_zakazy' },
+  { id: 'tg-videojob', name: 'Video Job', short: 'VJB', color: '#06b6d4', slug: 'videojob', channelUrl: 'https://t.me/videojob' },
+  { id: 'tg-reelsjob', name: 'Reels Job', short: 'RJ', color: '#22c55e', slug: 'reelsjob', channelUrl: 'https://t.me/reelsjob' },
 ]
 
 // FL.ru отключён: на бирже для отклика нужен платный PRO-аккаунт, обойти нельзя — не показываем такие заказы.
