@@ -24,6 +24,7 @@ export default function AdminScreen() {
 
   const [grantId, setGrantId] = useState('')
   const [grantDays, setGrantDays] = useState('30')
+  const [grantTier, setGrantTier] = useState<'base' | 'pro'>('base')
   const [grantResult, setGrantResult] = useState('')
 
   const load = async () => {
@@ -61,8 +62,8 @@ export default function AdminScreen() {
       setGrantResult('Укажи корректный Telegram ID и срок')
       return
     }
-    const ok = await adminGrant(id, days)
-    setGrantResult(ok ? `Подписка выдана ${id} на ${days} дн` : 'Ошибка')
+    const ok = await adminGrant(id, days, grantTier)
+    setGrantResult(ok ? `Выдан ${grantTier === 'pro' ? 'PRO' : 'базовый'} доступ ${id} на ${days} дн` : 'Ошибка')
     if (ok) void load()
   }
 
@@ -147,6 +148,25 @@ export default function AdminScreen() {
             <span>Срок (дней)</span>
             <input value={grantDays} onChange={(e) => setGrantDays(e.target.value)} placeholder="30" />
           </label>
+          <div className="admin-field">
+            <span>Тариф</span>
+            <div className="admin-tier-toggle">
+              <button
+                type="button"
+                className={`admin-tier-btn ${grantTier === 'base' ? 'on' : ''}`}
+                onClick={() => setGrantTier('base')}
+              >
+                Базовый
+              </button>
+              <button
+                type="button"
+                className={`admin-tier-btn ${grantTier === 'pro' ? 'on' : ''}`}
+                onClick={() => setGrantTier('pro')}
+              >
+                PRO (Нейро)
+              </button>
+            </div>
+          </div>
           <div className="admin-btn-row">
             <button className="btn-primary" onClick={grant}>
               Выдать

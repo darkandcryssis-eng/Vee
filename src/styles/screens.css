@@ -1942,6 +1942,28 @@
   color: inherit;
   font: inherit;
 }
+.admin-tier-toggle {
+  display: flex;
+  gap: 8px;
+}
+.admin-tier-btn {
+  flex: 1;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font: inherit;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.admin-tier-btn.on {
+  color: var(--accent-ink, #fff);
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+}
 .admin-btn-row {
   display: flex;
   gap: 10px;

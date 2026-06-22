@@ -234,8 +234,8 @@ export async function adminBroadcast(text: string, onlySubscribers: boolean): Pr
   return res.ok && res.data ? { ok: true, sent: res.data.sent, total: res.data.total } : { ok: false }
 }
 
-export async function adminGrant(telegramId: number, days: number): Promise<boolean> {
-  const res = await api<{ ok: boolean }>('/api/admin/grant', { method: 'POST', body: { telegramId, days } })
+export async function adminGrant(telegramId: number, days: number, tier: 'base' | 'pro' = 'base'): Promise<boolean> {
+  const res = await api<{ ok: boolean }>('/api/admin/grant', { method: 'POST', body: { telegramId, days, tier } })
   return res.ok && !!res.data?.ok
 }
 
