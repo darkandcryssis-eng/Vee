@@ -22,13 +22,17 @@ export interface SubscriptionState {
   required: boolean
   active: boolean
   owner: boolean
+  neuro?: boolean
+  tier?: 'owner' | 'pro' | 'base' | 'none'
   until: number
   period: string
   subscribeUrl: string
   subscribeUrlYear?: string
+  proUrl?: string
   priceMonth?: number
   priceYear?: number
   plans?: SubPlan[]
+  proPlans?: SubPlan[]
 }
 
 const TOKEN_KEY = 'kanthub-session-token'
@@ -337,10 +341,11 @@ export interface NeuroMessage {
 export async function neuroChat(
   mode: 'client' | 'chat',
   messages: NeuroMessage[],
+  coach = false,
 ): Promise<{ ok: boolean; reply?: string; error?: string }> {
   const res = await api<{ ok: boolean; reply: string; error?: string }>('/api/neuro/chat', {
     method: 'POST',
-    body: { mode, messages },
+    body: { mode, messages, coach },
     timeoutMs: 45000,
   })
   return res.ok && res.data?.ok ? { ok: true, reply: res.data.reply } : { ok: false, error: res.data?.error ?? 'network' }

@@ -111,15 +111,19 @@ export const IconBackspace = (p: P) => (
 /** Пиксельный котик-маскот KantHUB (бел. силуэт, глаза/рот — вырезы цвета фона). */
 export const IconCatLogo = (p: P) => (
   <svg width={36} height={36} viewBox="0 0 48 48" fill="none" {...p}>
-    <path d="M12 15 L12 5 L21 15 Z" fill="currentColor" />
-    <path d="M36 15 L36 5 L27 15 Z" fill="currentColor" />
-    <rect x="12" y="12" width="24" height="22" rx="4" fill="currentColor" />
-    <rect x="14" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
-    <rect x="21.75" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
-    <rect x="29.5" y="33" width="4.5" height="6" rx="1.2" fill="currentColor" />
-    <circle cx="19.5" cy="23" r="2.1" fill="var(--cat-bg, #0b0b12)" />
-    <circle cx="28.5" cy="23" r="2.1" fill="var(--cat-bg, #0b0b12)" />
-    <rect x="22" y="26.5" width="4" height="3" rx="0.6" fill="var(--cat-bg, #0b0b12)" />
+    {/* уши с вырезом */}
+    <path d="M12 16 V6 h7 v4 h-3 v6 Z" fill="currentColor" />
+    <path d="M36 16 V6 h-7 v4 h3 v6 Z" fill="currentColor" />
+    {/* голова/тело */}
+    <rect x="12" y="13" width="24" height="19" rx="3.5" fill="currentColor" />
+    {/* лапки */}
+    <rect x="15" y="30" width="5" height="7" rx="1.4" fill="currentColor" />
+    <rect x="28" y="30" width="5" height="7" rx="1.4" fill="currentColor" />
+    {/* глаза */}
+    <circle cx="19.5" cy="22.5" r="2.2" fill="var(--cat-bg, #0b0b12)" />
+    <circle cx="28.5" cy="22.5" r="2.2" fill="var(--cat-bg, #0b0b12)" />
+    {/* нос/рот */}
+    <rect x="22" y="26" width="4" height="3.2" rx="0.7" fill="var(--cat-bg, #0b0b12)" />
   </svg>
 )
 export const IconFire = (p: P) => (

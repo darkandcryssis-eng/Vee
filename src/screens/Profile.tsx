@@ -52,7 +52,19 @@ export default function ProfileScreen() {
     const dateStr = until > now ? new Date(until).toLocaleDateString('ru-RU') : ''
     // Заполнение полосы: владелец — всегда полная; иначе доля от месяца (30 дней), но не меньше 6%.
     const fill = owner ? 1 : active ? Math.max(0.06, Math.min(1, daysLeft / 30)) : 0
-    return { owner, active, until, daysLeft, dateStr, fill, period: subscription?.period ?? '', subscribeUrl: subscription?.subscribeUrl ?? '' }
+    const isPro = owner || subscription?.tier === 'pro'
+    return {
+      owner,
+      active,
+      until,
+      daysLeft,
+      dateStr,
+      fill,
+      isPro,
+      proUrl: subscription?.proUrl ?? '',
+      period: subscription?.period ?? '',
+      subscribeUrl: subscription?.subscribeUrl ?? '',
+    }
   }, [subscription])
 
   // ---- Запуски (календарь открытий за 6 недель, по неделям ПН..ВС) ----
@@ -489,6 +501,29 @@ export default function ProfileScreen() {
               <div className="settings-note">
                 Кнопка оплаты появится после настройки Tribute: задай переменную <code>TRIBUTE_SUBSCRIBE_URL</code> в <code>.env.local</code> на сервере.
               </div>
+            )}
+
+            {/* Апгрейд на PRO (доступ к «Нейро») — если ещё не PRO и не владелец. */}
+            {!sub.isPro && (
+              <div className="security-status">
+                <IconStar width={18} height={18} />
+                <div>
+                  <b>KantHUB PRO — от 333 ₽/мес</b>
+                  <span>Всё из базового + «Нейро»: тренажёр заказчика и умный чат. Месяц 490 · полгода 2490 · год 3990 ₽.</span>
+                </div>
+              </div>
+            )}
+            {!sub.isPro &&
+              (sub.proUrl ? (
+                <a className="btn-primary sub-cta" href={sub.proUrl} target="_blank" rel="noreferrer">
+                  <IconStar width={15} height={15} />
+                  Перейти на PRO
+                </a>
+              ) : (
+                <div className="settings-note">PRO-тариф скоро появится.</div>
+              ))}
+            {sub.isPro && (
+              <div className="settings-note">У тебя тариф PRO — раздел «Нейро» доступен. ✨</div>
             )}
           </div>
         )}

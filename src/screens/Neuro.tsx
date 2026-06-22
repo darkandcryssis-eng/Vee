@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { neuroChat, type NeuroMessage } from '@/lib/api'
+import { neuroChat, fetchMe, type NeuroMessage, type SubscriptionState } from '@/lib/api'
 import { useStore } from '@/store/useStore'
-import { IconSparkle, IconBolt, IconShield, IconFx, IconChart, IconCatLogo } from '@/components/icons'
+import { IconSparkle, IconBolt, IconShield, IconFx, IconChart, IconCatLogo, IconStar } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
+import { openExternal } from '@/lib/openExternal'
 
 type Mode = 'client' | 'chat'
 interface UiMessage extends NeuroMessage {
@@ -25,21 +26,31 @@ const SUGGESTS: Record<Mode, Suggest[]> = {
     { title: 'Срочный заказ', hint: 'давит по срокам', prompt: 'Начни диалог как заказчик, которому нужен монтаж очень срочно, на вчера.', hidden: true, Icon: IconShield },
   ],
   chat: [
-    { title: 'Как поднять цену', hint: 'аргументы для заказчика', prompt: 'Как обосновать заказчику более высокую цену за монтаж?', Icon: IconChart },
-    { title: 'Шаблон отклика', hint: 'цепляющее первое сообщение', prompt: 'Напиши шаблон первого сообщения-отклика заказчику на монтаж Reels.', Icon: IconBolt },
-    { title: 'Где искать заказы', hint: 'каналы и площадки', prompt: 'Где монтажёру искать заказы на видеомонтаж в 2026?', Icon: IconSparkle },
+    { title: 'Найди заказы по Reels', hint: 'из живой ленты', prompt: 'Найди в ленте заказы по Reels.', Icon: IconChart },
+    { title: 'Как поднять цену', hint: 'аргументы для заказчика', prompt: 'Как обосновать заказчику более высокую цену за монтаж?', Icon: IconBolt },
+    { title: 'Шаблон отклика', hint: 'цепляющее первое сообщение', prompt: 'Напиши шаблон первого сообщения-отклика заказчику на монтаж Reels.', Icon: IconSparkle },
   ],
 }
 
 export default function NeuroScreen() {
   const profile = useStore((s) => s.profile)
   const name = profile.name || profile.handle || 'монтажёр'
+  const [sub, setSub] = useState<SubscriptionState | null>(null)
+  const [subLoading, setSubLoading] = useState(true)
   const [mode, setMode] = useState<Mode>('client')
+  const [stopMode, setStopMode] = useState(false)
   const [messages, setMessages] = useState<Record<Mode, UiMessage[]>>({ client: [], chat: [] })
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    fetchMe().then((res) => {
+      if (res.ok && res.subscription) setSub(res.subscription)
+      setSubLoading(false)
+    })
+  }, [])
 
   const list = messages[mode]
   const visible = list.filter((m) => !m.hidden)
@@ -59,7 +70,7 @@ export default function NeuroScreen() {
     setInput('')
     setBusy(true)
     const payload: NeuroMessage[] = next.map((m) => ({ role: m.role, content: m.content }))
-    const res = await neuroChat(mode, payload)
+    const res = await neuroChat(mode, payload, mode === 'client' && stopMode)
     setBusy(false)
     if (res.ok && res.reply) {
       setMessages((m) => ({ ...m, [mode]: [...next, { role: 'assistant', content: res.reply! }] }))
@@ -79,15 +90,49 @@ export default function NeuroScreen() {
     setMode(next)
   }
 
+  // ---- Гейт доступа: «Нейро» только для PRO/владельца ----
+  if (!subLoading && sub && !sub.neuro) {
+    return (
+      <div className="screen neuro-screen">
+        <div className="neuro-hero">
+          <div className="neuro-mascot">
+            <IconCatLogo width={40} height={40} />
+          </div>
+          <h1 className="neuro-greeting">
+            Нейро в <span className="accent">PRO</span>
+          </h1>
+          <p className="neuro-sub">
+            Тренажёр переговоров с ИИ-заказчиком и умный чат-помощник доступны на тарифе <b>KantHUB PRO</b>.
+          </p>
+          <div className="neuro-pro-card">
+            <div className="neuro-pro-feat"><IconSparkle width={16} height={16} /> Нейро-заказчик: тренировка переговоров и СТОП-режим с разбором</div>
+            <div className="neuro-pro-feat"><IconBolt width={16} height={16} /> Нейро-чат: цены, отклики, поиск заказов прямо в ленте</div>
+          </div>
+          {sub.proUrl ? (
+            <button className="btn-primary neuro-pro-cta" onClick={() => { haptic('light'); openExternal(sub.proUrl!) }}>
+              <IconStar width={16} height={16} />
+              Перейти на PRO
+            </button>
+          ) : (
+            <p className="neuro-sub">Тариф PRO скоро появится — следи за обновлениями.</p>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="screen neuro-screen">
       {started ? (
         <div className="neuro-chat" ref={scrollRef}>
-          {visible.map((m, i) => (
-            <div key={i} className={`neuro-msg ${m.role}`}>
-              {m.content}
-            </div>
-          ))}
+          {visible.map((m, i) => {
+            const isCoach = m.role === 'assistant' && /^\s*стоп\b/i.test(m.content)
+            return (
+              <div key={i} className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
+                {m.content}
+              </div>
+            )
+          })}
           {busy && (
             <div className="neuro-msg assistant neuro-typing">
               <span /> <span /> <span />
@@ -101,12 +146,12 @@ export default function NeuroScreen() {
             <IconCatLogo width={40} height={40} />
           </div>
           <h1 className="neuro-greeting">
-            Дарова, <span>{name}</span>!
+            Дарова, <span className={mode === 'chat' ? 'plain' : 'accent'}>{name}</span>!
           </h1>
           <p className="neuro-sub">
             {mode === 'client'
               ? 'Тренируй переговоры — ИИ играет заказчика. Выбери сценарий или напиши сам.'
-              : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов.'}
+              : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов в ленте.'}
           </p>
 
           <div className="neuro-suggests">
@@ -118,7 +163,7 @@ export default function NeuroScreen() {
               </button>
             ))}
           </div>
-          {busy && <div className="neuro-hero-loading">Заказчик печатает…</div>}
+          {busy && <div className="neuro-hero-loading">Печатает…</div>}
           {error && <div className="neuro-error">{error}</div>}
         </div>
       )}
@@ -139,6 +184,20 @@ export default function NeuroScreen() {
           {mode === 'client' ? <IconSparkle width={14} height={14} /> : <IconBolt width={14} height={14} />}
           {mode === 'client' ? 'Заказчик' : 'Чат'}
         </button>
+        {mode === 'client' && (
+          <button
+            type="button"
+            className={`neuro-stop ${stopMode ? 'on' : ''}`}
+            onClick={() => {
+              haptic('select')
+              setStopMode((v) => !v)
+            }}
+            title="СТОП-режим: ИИ прервёт слабый ответ разбором"
+          >
+            <IconShield width={14} height={14} />
+            СТОП
+          </button>
+        )}
         <input
           value={input}
           onChange={(e) => setInput(e.target.value)}

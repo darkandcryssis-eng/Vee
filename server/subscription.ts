@@ -12,6 +12,7 @@ import {
   SUBSCRIPTION_REQUIRED,
   TRIBUTE_API_KEY,
   TRIBUTE_SUBSCRIBE_URL,
+  TRIBUTE_PRO_SUBSCRIBE_URL,
   TRIBUTE_SUBSCRIBE_URL_6M,
   TRIBUTE_SUBSCRIBE_URL_YEAR,
 } from './config'
@@ -29,26 +30,50 @@ export function hasActiveSubscription(user: AuthUser | null | undefined): boolea
   return !!sub?.active && sub.until > Date.now()
 }
 
+/** Доступ к «Нейро» — только владелец или активный PRO-тариф. */
+export function hasNeuroAccess(user: AuthUser | null | undefined): boolean {
+  if (!user) return false
+  if (SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)) return true
+  if (ALLOW_DEV_AUTH && user.telegramId === DEV_USER_ID) return true
+  const sub = user.subscription
+  return !!sub?.active && sub.until > Date.now() && sub.tier === 'pro'
+}
+
 export function subscriptionState(user: AuthUser | null | undefined) {
   const owner = !!user && SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)
   const base = TRIBUTE_SUBSCRIBE_URL || ''
-  // Тарифы совпадают с периодами подписки в Tribute (одна ссылка на все периоды — выбор внутри Tribute).
+  const proUrl = TRIBUTE_PRO_SUBSCRIBE_URL || ''
+  const active = hasActiveSubscription(user)
+  const neuro = hasNeuroAccess(user)
+  const userTier = user?.subscription?.tier ?? 'base'
+  const tier = owner ? 'owner' : !active ? 'none' : userTier === 'pro' ? 'pro' : 'base'
+  // Базовый тариф (радар, отклики, Арена, Маркет) — одна ссылка на все периоды.
   const plans = [
     { id: 'month', months: 1, price: 250, url: base },
     { id: '6m', months: 6, price: 1190, url: TRIBUTE_SUBSCRIBE_URL_6M || base },
     { id: 'year', months: 12, price: 1990, url: TRIBUTE_SUBSCRIBE_URL_YEAR || base },
   ]
+  // PRO тариф (всё из базового + «Нейро»).
+  const proPlans = [
+    { id: 'month', months: 1, price: 490, url: proUrl },
+    { id: '6m', months: 6, price: 2490, url: proUrl },
+    { id: 'year', months: 12, price: 3990, url: proUrl },
+  ]
   return {
     required: SUBSCRIPTION_REQUIRED,
-    active: hasActiveSubscription(user),
+    active,
     owner,
+    neuro,
+    tier,
     until: user?.subscription?.until ?? 0,
     period: user?.subscription?.period ?? '',
     subscribeUrl: base,
     subscribeUrlYear: TRIBUTE_SUBSCRIBE_URL_YEAR || base,
+    proUrl,
     priceMonth: 250,
     priceYear: 1990,
     plans,
+    proPlans,
   }
 }
 
@@ -116,15 +141,21 @@ export function applyTributeEvent(event: TributeEvent): TributeApplyResult {
   if (!telegramId) return { ok: false, reason: 'no_telegram_id' }
 
   const period = String(payload.period ?? payload.subscription_name ?? '')
+  const productName = String(
+    payload.subscription_name ?? payload.product_name ?? payload.name ?? payload.title ?? '',
+  ).toLowerCase()
+  // PRO определяем по названию продукта/подписки в Tribute (содержит "pro" или "про").
+  const tier: 'base' | 'pro' = /\bpro\b|про/.test(productName) ? 'pro' : 'base'
   const isCancel = name.includes('cancel') || name.includes('expire') || name.includes('refund')
   const isActivate = name.includes('new') || name.includes('renew') || name.includes('subscription')
 
   const subscription: Subscription = isCancel
-    ? { active: false, until: Date.now(), period, source: 'tribute', updatedAt: Date.now() }
+    ? { active: false, until: Date.now(), period, tier, source: 'tribute', updatedAt: Date.now() }
     : {
         active: true,
         until: extractExpiresAt(payload, period),
         period,
+        tier,
         source: 'tribute',
         updatedAt: Date.now(),
       }
@@ -157,11 +188,11 @@ export function applyTributeEvent(event: TributeEvent): TributeApplyResult {
 
 export { readDb }
 
-/** Ручная выдача подписки админом (на N дней). */
-export function grantSubscription(telegramId: number, days: number): boolean {
+/** Ручная выдача подписки админом (на N дней). tier — base или pro (с Нейро). */
+export function grantSubscription(telegramId: number, days: number, tier: 'base' | 'pro' = 'base'): boolean {
   if (!Number.isFinite(telegramId) || telegramId <= 0) return false
   const until = Date.now() + Math.max(1, days) * 24 * 60 * 60 * 1000
-  const sub: Subscription = { active: true, until, period: `manual_${days}d`, source: 'tribute', updatedAt: Date.now() }
+  const sub: Subscription = { active: true, until, period: `manual_${days}d`, tier, source: 'tribute', updatedAt: Date.now() }
   updateDb((db) => {
     const user = db.users.find((item) => item.telegramId === telegramId)
     if (user) user.subscription = sub

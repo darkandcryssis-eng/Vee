@@ -17,6 +17,8 @@ export interface Subscription {
   until: number
   /** Период из Tribute: monthly / quarterly / yearly и т.п. */
   period?: string
+  /** Уровень тарифа: base — обычный, pro — с доступом к «Нейро». */
+  tier?: 'base' | 'pro'
   source: 'tribute'
   updatedAt: number
 }

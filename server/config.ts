@@ -97,6 +97,8 @@ export function kworkConfigured(): boolean {
 export const TRIBUTE_API_KEY = (process.env.TRIBUTE_API_KEY ?? '').trim()
 /** Ссылка на оформление подписки в Tribute (её отдаём пользователю в боте и Mini App). */
 export const TRIBUTE_SUBSCRIBE_URL = (process.env.TRIBUTE_SUBSCRIBE_URL ?? '').trim()
+/** Ссылка на PRO-подписку (тариф с доступом к «Нейро»). */
+export const TRIBUTE_PRO_SUBSCRIBE_URL = (process.env.TRIBUTE_PRO_SUBSCRIBE_URL ?? '').trim()
 /** Отдельные ссылки на тарифы (если в Tribute заведены отдельные планы). Пусто — используем месячную. */
 export const TRIBUTE_SUBSCRIBE_URL_2M = (process.env.TRIBUTE_SUBSCRIBE_URL_2M ?? '').trim()
 export const TRIBUTE_SUBSCRIBE_URL_6M = (process.env.TRIBUTE_SUBSCRIBE_URL_6M ?? '').trim()

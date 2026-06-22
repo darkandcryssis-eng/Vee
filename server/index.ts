@@ -26,17 +26,18 @@ import { fetchTelegramAvatar, getBotUsername, startBot, broadcastMessage, notify
 import {
   applyTributeEvent,
   hasActiveSubscription,
+  hasNeuroAccess,
   subscriptionState,
   verifyTributeSignature,
   grantSubscription,
   revokeSubscription,
 } from './subscription'
 import { computeScore, levelFromScore, ARENA_COOLDOWN_MS, ARENA_DAILY_CAP, arenaDayKey } from './scoring'
-import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CHAT_SYSTEM, type ChatMsg } from './neuro'
+import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CLIENT_COACH_SYSTEM, NEURO_CHAT_SYSTEM, type ChatMsg } from './neuro'
 import { neuroConfigured } from './config'
 import crypto from 'node:crypto'
 import type { ArenaStats, MarketListing } from './db'
-import { TRIBUTE_SUBSCRIBE_URL, SUBSCRIPTION_OWNER_IDS } from './config'
+import { TRIBUTE_SUBSCRIBE_URL, TRIBUTE_PRO_SUBSCRIBE_URL, SUBSCRIPTION_OWNER_IDS } from './config'
 
 const app = express()
 app.disable('x-powered-by')
@@ -91,6 +92,12 @@ function requireSession(minLevel: 1 | 2) {
 function requireSubscription(req: AuthedRequest, res: Response, next: NextFunction) {
   if (hasActiveSubscription(req.authUser)) return next()
   return res.status(402).json({ ok: false, error: 'subscription_required', subscribeUrl: TRIBUTE_SUBSCRIBE_URL })
+}
+
+/** Требует доступ к «Нейро» (владелец или активный PRO-тариф). */
+function requireNeuro(req: AuthedRequest, res: Response, next: NextFunction) {
+  if (hasNeuroAccess(req.authUser)) return next()
+  return res.status(402).json({ ok: false, error: 'pro_required', proUrl: TRIBUTE_PRO_SUBSCRIBE_URL })
 }
 
 /** Доступ только владельцу/админу (по SUBSCRIPTION_OWNER_IDS). */
@@ -354,7 +361,8 @@ app.post('/api/admin/broadcast', requireSession(2), requireAdmin, async (req: Re
 app.post('/api/admin/grant', requireSession(2), requireAdmin, (req: Request, res: Response) => {
   const telegramId = Number(req.body?.telegramId)
   const days = Number(req.body?.days ?? 30)
-  if (!grantSubscription(telegramId, days)) return res.status(400).json({ ok: false, error: 'bad_request' })
+  const tier: 'base' | 'pro' = req.body?.tier === 'pro' ? 'pro' : 'base'
+  if (!grantSubscription(telegramId, days, tier)) return res.status(400).json({ ok: false, error: 'bad_request' })
   // Сообщаем пользователю в боте — чтобы выдача была ощутимой (и он переоткрыл Mini App).
   void notifySubscriptionActivated(telegramId)
   const user = readDb().users.find((u) => u.telegramId === telegramId)
@@ -566,9 +574,55 @@ app.get('/api/status', async (_req: Request, res: Response) => {
 // ============================================================
 //  НЕЙРО: чат с ИИ (нейро-заказчик / нейро-чат) — только для подписчиков
 // ============================================================
-app.post('/api/neuro/chat', requireSession(2), requireSubscription, async (req: AuthedRequest, res: Response) => {
+const FEED_TERMS: Record<string, string[]> = {
+  'Reels/Shorts': ['reels', 'рилс', 'рилз', 'shorts', 'шортс', 'tiktok', 'тикток', 'вертикал'],
+  Motion: ['motion', 'моушн', 'моушен', 'анимац', 'after effects', 'инфографик'],
+  YouTube: ['youtube', 'ютуб', 'подкаст', 'podcast'],
+  VFX: ['vfx', 'вфх', 'композ', 'трекинг', 'ротоскоп'],
+  Свадьба: ['свад', 'wedding'],
+  Цветокор: ['цветокор', 'колор', 'грейдинг'],
+}
+
+/** Ищет в текущей ленте заказы под запрос пользователя. Возвращает форматированный список или ''. */
+function searchFeedForQuery(query: string): string {
+  const q = query.toLowerCase()
+  const orders = getLastParsedOrders()
+  if (!orders.length) return ''
+  // Собираем ключевые слова из распознанных тем + отдельные длинные слова запроса.
+  const matchedTerms = new Set<string>()
+  for (const terms of Object.values(FEED_TERMS)) {
+    for (const t of terms) if (q.includes(t)) terms.forEach((x) => matchedTerms.add(x))
+  }
+  let result = orders
+  if (matchedTerms.size) {
+    const arr = [...matchedTerms]
+    result = orders.filter((o) => {
+      const hay = `${o.title} ${o.description} ${o.niche}`.toLowerCase()
+      return arr.some((t) => hay.includes(t))
+    })
+  }
+  result = result.slice(0, 8)
+  if (!result.length) return ''
+  return result
+    .map((o, i) => {
+      const budget = o.budget ? `${o.budget.toLocaleString('ru')} ₽` : 'бюджет не указан'
+      return `${i + 1}. ${o.title} — ${budget} · ${o.customerName}\n${o.url}`
+    })
+    .join('\n')
+}
+
+/** Похоже ли сообщение на просьбу найти заказы в ленте. */
+function isFeedQuery(text: string): boolean {
+  const q = text.toLowerCase()
+  return /(найди|подбери|покажи|скинь|есть ли|какие|посмотри|ищу)\s.*(заказ|ваканс|лент|работ|проект|рилс|reels|shorts|монтаж|youtube|ютуб)|заказ(ы|ов)?\s|из ленты|в ленте/.test(
+    q,
+  )
+}
+
+app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
   if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
   const mode = req.body?.mode === 'chat' ? 'chat' : 'client'
+  const coach = mode === 'client' && req.body?.coach === true
   const rawHistory = Array.isArray(req.body?.messages) ? req.body.messages : []
   const history: ChatMsg[] = rawHistory
     .filter((m: unknown): m is ChatMsg => {
@@ -578,10 +632,27 @@ app.post('/api/neuro/chat', requireSession(2), requireSubscription, async (req: 
     .slice(-20)
     .map((m: ChatMsg) => ({ role: m.role, content: m.content.slice(0, 2000) }))
 
-  const system = mode === 'chat' ? NEURO_CHAT_SYSTEM : NEURO_CLIENT_SYSTEM
-  const reply = await neuroChat([{ role: 'system', content: system }, ...history], {
-    temperature: mode === 'chat' ? 0.6 : 0.9,
-    maxTokens: 600,
+  const clientSystem = coach ? NEURO_CLIENT_COACH_SYSTEM : NEURO_CLIENT_SYSTEM
+  const messages: ChatMsg[] = [{ role: 'system', content: mode === 'chat' ? NEURO_CHAT_SYSTEM : clientSystem }]
+
+  // В режиме «чат»: если пользователь просит найти заказы — подмешиваем реальные из ленты.
+  if (mode === 'chat') {
+    const lastUser = [...history].reverse().find((m) => m.role === 'user')
+    if (lastUser && isFeedQuery(lastUser.content)) {
+      const found = searchFeedForQuery(lastUser.content)
+      messages.push({
+        role: 'system',
+        content: found
+          ? `Это РЕАЛЬНЫЕ заказы из живой ленты KantHUB по запросу пользователя. Покажи подходящие списком с ссылками, кратко прокомментируй. НЕ выдумывай других заказов и ссылок:\n\n${found}`
+          : 'В текущей ленте KantHUB нет подходящих заказов по этому запросу. Честно скажи об этом и предложи зайти позже или открыть вкладку «Заказы». Не выдумывай заказы.',
+      })
+    }
+  }
+
+  messages.push(...history)
+  const reply = await neuroChat(messages, {
+    temperature: mode === 'chat' ? 0.5 : 0.9,
+    maxTokens: 700,
   })
   if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
   res.json({ ok: true, reply })
