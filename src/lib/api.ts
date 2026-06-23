@@ -353,7 +353,7 @@ export async function neuroChat(
   const res = await api<{ ok: boolean; reply: string; error?: string; usage?: NeuroUsage }>('/api/neuro/chat', {
     method: 'POST',
     body: { mode, messages, coach },
-    timeoutMs: 45000,
+    timeoutMs: 120000,
   })
   if (res.ok && res.data?.ok) return { ok: true, reply: res.data.reply, usage: res.data.usage }
   // При превышении лимита сервер отдаёт usage вместе с ошибкой.

@@ -3415,6 +3415,22 @@
     position: relative;
     gap: 0;
   }
+  /* На телефоне типы заказчика — одной колонкой, без горизонтального вылета. */
+  .neuro-main {
+    min-width: 0;
+    overflow-x: hidden;
+  }
+  .neuro-suggests.grid {
+    grid-template-columns: 1fr;
+    max-width: 100%;
+  }
+  .neuro-starter {
+    max-width: 100%;
+  }
+  .neuro-greeting {
+    font-size: 26px;
+    word-break: break-word;
+  }
 }
 @keyframes neuro-scrim-in {
   from { opacity: 0; }

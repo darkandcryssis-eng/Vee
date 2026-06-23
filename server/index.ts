@@ -710,12 +710,15 @@ app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedR
   }
 
   messages.push(...history)
-  const reply = await neuroChat(messages, {
+  const genOpts = {
     temperature: mode === 'chat' ? 0.5 : 0.9,
-    // Чат-помощник пишет развёрнутые ответы (план, шаблоны) — даём больше, чтобы не обрезалось.
-    // Нейро-заказчик отвечает как живой человек — короче.
-    maxTokens: mode === 'chat' ? 1800 : 900,
-  })
+    // Чат-помощник пишет развёрнутые ответы — даём запас, но в пределах таймаута.
+    maxTokens: mode === 'chat' ? 1200 : 800,
+    timeoutMs: mode === 'chat' ? 55000 : 35000,
+  }
+  // Одна повторная попытка при кратковременном сбое модели/сети.
+  let reply = await neuroChat(messages, genOpts)
+  if (!reply) reply = await neuroChat(messages, genOpts)
   if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
 
   // Засчитываем сообщение в дневной лимит (кроме владельца) и возвращаем актуальный остаток.
