@@ -654,7 +654,7 @@
 .pipeline,
 .quality-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
 }
 .quality-grid {
@@ -965,6 +965,141 @@
 }
 
 /* ===== ARENA ===== */
+/* Сигнатурный блок: место в топе + награды за топ-3 */
+.arena-rank {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.7fr);
+  gap: 24px;
+  padding: 24px 28px;
+  margin-bottom: 16px;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+.arena-rank-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-right: 24px;
+  border-right: 1px solid var(--border);
+}
+.arena-rank-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.arena-rank-value {
+  font-family: var(--font-mono);
+  font-size: 56px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--text-0);
+  margin: 6px 0 8px;
+}
+.arena-rank-status {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+.arena-rank-status.in {
+  color: var(--green);
+}
+.arena-rewards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  justify-content: center;
+}
+.arena-reward {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.arena-reward.current {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.arena-reward-pos {
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 500;
+  color: #14110a;
+}
+.place-1 .arena-reward-pos {
+  background: #c9a227;
+}
+.place-2 .arena-reward-pos {
+  background: #b9c0cc;
+}
+.place-3 .arena-reward-pos {
+  background: #c08457;
+}
+.arena-reward-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.arena-reward-text b {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-0);
+}
+.arena-reward-text span {
+  font-size: 12px;
+  color: var(--text-2);
+}
+.arena-reward-you {
+  flex: 0 0 auto;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.arena-rank-note {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+@media (max-width: 720px) {
+  .arena-rank {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 20px;
+  }
+  .arena-rank-main {
+    padding-right: 0;
+    padding-bottom: 18px;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    align-items: flex-start;
+  }
+  .arena-rank-value {
+    font-size: 48px;
+  }
+}
+
 .arena-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -2180,6 +2315,18 @@
   padding: 8px 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
+.admin-user-click {
+  width: 100%;
+  text-align: left;
+  padding: 10px 10px;
+  border-radius: var(--radius-sm);
+  border-bottom: none;
+  background: none;
+  transition: background 0.14s ease;
+}
+.admin-user-click:hover {
+  background: var(--surface-2);
+}
 .admin-user-name {
   display: flex;
   flex-direction: column;
@@ -2966,15 +3113,16 @@
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-/* ---- Кольцо дневного лимита Нейро ---- */
+/* ---- Кольцо дневного лимита Нейро (в строке ввода) ---- */
 .neuro-usage {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: 0 0 auto;
+  cursor: default;
 }
 .neuro-usage-track {
   fill: none;
@@ -3005,11 +3153,27 @@
 .neuro-usage.low .neuro-usage-label {
   color: var(--amber);
 }
-.neuro-hero-usage {
+.neuro-usage-tip {
   position: absolute;
-  top: 14px;
-  right: 14px;
-  z-index: 3;
+  bottom: calc(100% + 10px);
+  right: 0;
+  z-index: 10;
+  white-space: nowrap;
+  padding: 7px 11px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  font-size: 12px;
+  color: var(--text-1);
+  opacity: 0;
+  transform: translateY(4px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.neuro-usage:hover .neuro-usage-tip {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 /* ---- Основная область чата ---- */

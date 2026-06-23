@@ -636,19 +636,19 @@
   display: flex;
   gap: 4px;
   padding: 4px;
-  background: #030305;
+  background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 .seg button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   min-height: 30px;
-  padding: 7px 11px;
-  border-radius: 6px;
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--text-2);
   transition: all 0.15s;
 }
@@ -656,22 +656,82 @@
   color: var(--text-1);
 }
 .seg button.on {
-  color: #fff;
+  color: var(--text-0);
   background: var(--surface-3);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05);
 }
-.level-note {
-  display: inline-flex;
+
+/* ===== Минималистичная панель фильтров над лентой ===== */
+.feed-filters {
+  display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 11px;
-  border-radius: 8px;
-  background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
-  color: var(--accent-2);
-  font-size: 12px;
-  font-weight: 700;
-  margin-bottom: 12px;
+  margin-bottom: 18px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.feed-filters::-webkit-scrollbar {
+  display: none;
+}
+.fbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.fbar-div {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 18px;
+  background: var(--border);
+  margin: 0 2px;
+}
+.fbar-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+  transition: color 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+}
+.fbar-chip:hover {
+  color: var(--text-0);
+  border-color: var(--border-strong);
+}
+.fbar-chip.on {
+  color: var(--accent-ink, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.fbar-chip.ghost {
+  background: none;
+  color: var(--text-3);
+}
+.fbar-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tc, var(--accent));
+}
+.fbar-dot.src {
+  background: var(--exc, var(--accent));
+}
+.fbar-chip.on .fbar-dot {
+  background: currentColor;
+}
+.fbar-count {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-style: normal;
+  opacity: 0.65;
 }
 .orders-list {
   display: flex;

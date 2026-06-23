@@ -235,14 +235,26 @@ export async function adminBroadcast(text: string, onlySubscribers: boolean): Pr
   return res.ok && res.data ? { ok: true, sent: res.data.sent, total: res.data.total } : { ok: false }
 }
 
-export async function adminGrant(telegramId: number, days: number, tier: 'base' | 'pro' = 'base'): Promise<boolean> {
-  const res = await api<{ ok: boolean }>('/api/admin/grant', { method: 'POST', body: { telegramId, days, tier } })
-  return res.ok && !!res.data?.ok
+export async function adminGrant(
+  identifier: string,
+  days: number,
+  tier: 'base' | 'pro' = 'base',
+): Promise<{ ok: boolean; username?: string; telegramId?: number; error?: string }> {
+  const res = await api<{ ok: boolean; username?: string; telegramId?: number; error?: string }>('/api/admin/grant', {
+    method: 'POST',
+    body: { identifier, days, tier },
+  })
+  if (res.ok && res.data?.ok) return { ok: true, username: res.data.username, telegramId: res.data.telegramId }
+  return { ok: false, error: res.data?.error ?? 'network' }
 }
 
-export async function adminRevoke(telegramId: number): Promise<boolean> {
-  const res = await api<{ ok: boolean }>('/api/admin/revoke', { method: 'POST', body: { telegramId } })
-  return res.ok && !!res.data?.ok
+export async function adminRevoke(identifier: string): Promise<{ ok: boolean; error?: string }> {
+  const res = await api<{ ok: boolean; error?: string }>('/api/admin/revoke', {
+    method: 'POST',
+    body: { identifier },
+  })
+  if (res.ok && res.data?.ok) return { ok: true }
+  return { ok: false, error: res.data?.error ?? 'network' }
 }
 
 // ===== Arena (лидерборд по выполненным заказам) =====

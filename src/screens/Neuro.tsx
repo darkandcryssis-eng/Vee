@@ -38,11 +38,11 @@ function UsageRing({ usage }: { usage: NeuroUsage }) {
   const remaining = usage.unlimited ? Infinity : Math.max(0, usage.limit - usage.used)
   const ratio = usage.unlimited ? 0 : used / usage.limit
   const low = !usage.unlimited && remaining <= 5
-  const title = usage.unlimited
-    ? 'Без лимита'
-    : `Осталось ${remaining} из ${usage.limit} сообщений Нейро сегодня`
+  const tip = usage.unlimited
+    ? 'Без лимита запросов'
+    : `Осталось ${remaining} из ${usage.limit} запросов сегодня`
   return (
-    <div className={`neuro-usage ${low ? 'low' : ''}`} title={title}>
+    <div className={`neuro-usage ${low ? 'low' : ''}`}>
       <svg width="28" height="28" viewBox="0 0 28 28">
         <circle className="neuro-usage-track" cx="14" cy="14" r={r} />
         {!usage.unlimited && (
@@ -58,6 +58,7 @@ function UsageRing({ usage }: { usage: NeuroUsage }) {
         )}
       </svg>
       <span className="neuro-usage-label">{usage.unlimited ? '∞' : remaining}</span>
+      <span className="neuro-usage-tip" role="tooltip">{tip}</span>
     </div>
   )
 }
@@ -366,7 +367,6 @@ export default function NeuroScreen() {
                   <IconMenu width={16} height={16} />
                 </button>
                 <span className={`neuro-chat-badge ${mode}`}>{MODE_LABEL[mode]}</span>
-                {usage && <UsageRing usage={usage} />}
               </div>
 
               {visible.length === 0 && !busy ? (
@@ -404,11 +404,6 @@ export default function NeuroScreen() {
               <button className="neuro-menu-btn floating" onClick={() => setSidebarOpen(true)} aria-label="История">
                 <IconMenu width={16} height={16} />
               </button>
-              {usage && (
-                <div className="neuro-hero-usage">
-                  <UsageRing usage={usage} />
-                </div>
-              )}
               <div className="neuro-mascot">
                 <Mascot />
               </div>
@@ -470,6 +465,7 @@ export default function NeuroScreen() {
               placeholder={mode === 'client' ? 'Ответь заказчику…' : 'Опиши, что нужно…'}
               disabled={busy}
             />
+            {usage && <UsageRing usage={usage} />}
             <button type="submit" className="neuro-send" disabled={busy || !input.trim()} aria-label="Отправить">
               <IconBolt width={16} height={16} />
             </button>

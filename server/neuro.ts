@@ -185,13 +185,17 @@ export async function analyzeOrdersAI(
 //  PRO-функции на базе ИИ: AI-отклик, разбор заказа, улучшение профиля
 // ============================================================
 /** Вызывает модель и парсит JSON из ответа. */
-async function neuroJson<T>(system: string, user: string, maxTokens = 700): Promise<T | null> {
+async function neuroJson<T>(
+  system: string,
+  user: string,
+  opts: { maxTokens?: number; temperature?: number; timeoutMs?: number } = {},
+): Promise<T | null> {
   const reply = await neuroChat(
     [
       { role: 'system', content: system },
       { role: 'user', content: user },
     ],
-    { temperature: 0.6, maxTokens },
+    { temperature: opts.temperature ?? 0.6, maxTokens: opts.maxTokens ?? 700, timeoutMs: opts.timeoutMs },
   )
   if (!reply) return null
   const match = reply.match(/\{[\s\S]*\}/)
@@ -222,7 +226,7 @@ export async function generateResponse(
     `Бюджет заказчика: ${order.budget || 'не указан'} ₽. Рыночная рекомендация: ${order.recommended || order.budget || 0} ₽.\n` +
     `Обо мне: монтажёр, опыт ${profile.years} лет, уровень ${profile.tier}${profile.name ? `, имя ${profile.name}` : ''}.\n` +
     'Цену предложи разумную (около рыночной рекомендации, не занижай).'
-  const res = await neuroJson<GeneratedResponse>(system, user, 600)
+  const res = await neuroJson<GeneratedResponse>(system, user, { maxTokens: 600 })
   if (!res || typeof res.text !== 'string') return null
   return { price: Math.max(0, Math.round(Number(res.price) || 0)), text: res.text.trim() }
 }
@@ -250,8 +254,9 @@ export async function analyzeOrderRisk(order: {
     'Верни ТОЛЬКО JSON: {"level":"low|medium|high","flags":["краткие предупреждения"],"ask":["вопросы заказчику"],"note":"короткий вывод одной фразой"}. ' +
     'flags — например: «возможный скам», «занижена цена», «размытое ТЗ», «нереальные сроки», «бесплатный тест». ' +
     'ask — 2–4 конкретных вопроса, которые стоит задать до старта. Всё на русском.'
-  const user = `Заказ: ${order.title}\nОписание: ${order.description.slice(0, 900)}\nБюджет: ${order.budget || 'не указан'} ₽. Рыночная цена: ${order.recommended || 0} ₽.`
-  const res = await neuroJson<OrderRisk>(system, user, 400)
+  const user = `Заказ: ${order.title}\nОписание: ${order.description.slice(0, 500)}\nБюджет: ${order.budget || 'не указан'} ₽. Рыночная цена: ${order.recommended || 0} ₽.`
+  // temperature 0 + меньше токенов = заметно быстрее и стабильнее (ответ короткий JSON).
+  const res = await neuroJson<OrderRisk>(system, user, { maxTokens: 280, temperature: 0, timeoutMs: 25000 })
   if (!res) return null
   const risk: OrderRisk = {
     level: res.level === 'high' || res.level === 'medium' ? res.level : 'low',
@@ -281,7 +286,7 @@ export async function improveProfile(input: {
   const user =
     `Текущее описание: ${input.bio?.slice(0, 600) || '(пусто)'}\nОпыт: ${input.years} лет.${input.niche ? ` Ниша: ${input.niche}.` : ''}\n` +
     'Если описание пустое — придумай по опыту и нише. Подчеркни выгоду для заказчика.'
-  const res = await neuroJson<ProfileImprovement>(system, user, 500)
+  const res = await neuroJson<ProfileImprovement>(system, user, { maxTokens: 500 })
   if (!res) return null
   return {
     bio: typeof res.bio === 'string' ? res.bio.trim() : '',

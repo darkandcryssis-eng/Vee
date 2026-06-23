@@ -167,14 +167,14 @@ app.post('/api/auth/init', async (req: Request, res: Response) => {
       pin: index >= 0 ? db.users[index].pin ?? null : null,
       biometricEnabled: index >= 0 ? db.users[index].biometricEnabled : false,
     }
-    // Новому пользователю — бесплатный пробный доступ на 3 дня (базовый тариф).
+    // Новому пользователю — бесплатный пробный доступ на 3 дня с PRO (можно потестить «Нейро»).
     // Выдаётся только при САМОМ ПЕРВОМ создании записи, повторно не возобновляется.
     if (isNewUser) {
       next.subscription = {
         active: true,
         until: Date.now() + 3 * 24 * 60 * 60 * 1000,
         period: 'trial',
-        tier: 'base',
+        tier: 'pro',
         source: 'trial',
         updatedAt: Date.now(),
       }
@@ -374,21 +374,35 @@ app.post('/api/admin/broadcast', requireSession(2), requireAdmin, async (req: Re
   res.json({ ok: true, ...result })
 })
 
+/** Резолвит идентификатор (числовой Telegram ID или @username) в telegramId по базе. */
+function resolveTelegramId(identifier: unknown): { id: number | null; username: string } {
+  const raw = String(identifier ?? '').trim().replace(/^@/, '')
+  if (!raw) return { id: null, username: '' }
+  if (/^\d+$/.test(raw)) {
+    const user = readDb().users.find((u) => u.telegramId === Number(raw))
+    return { id: Number(raw), username: user?.username ?? '' }
+  }
+  const user = readDb().users.find((u) => (u.username ?? '').toLowerCase() === raw.toLowerCase())
+  return { id: user?.telegramId ?? null, username: user?.username ?? '' }
+}
+
 app.post('/api/admin/grant', requireSession(2), requireAdmin, (req: Request, res: Response) => {
-  const telegramId = Number(req.body?.telegramId)
+  const { id: telegramId, username } = resolveTelegramId(req.body?.identifier ?? req.body?.telegramId)
   const days = Number(req.body?.days ?? 30)
   const tier: 'base' | 'pro' = req.body?.tier === 'pro' ? 'pro' : 'base'
+  if (!telegramId) return res.status(404).json({ ok: false, error: 'user_not_found' })
   if (!grantSubscription(telegramId, days, tier)) return res.status(400).json({ ok: false, error: 'bad_request' })
   // Сообщаем пользователю в боте — чтобы выдача была ощутимой (и он переоткрыл Mini App).
   void notifySubscriptionActivated(telegramId)
   const user = readDb().users.find((u) => u.telegramId === telegramId)
-  res.json({ ok: true, subscribed: hasActiveSubscription(user), until: user?.subscription?.until ?? 0 })
+  res.json({ ok: true, telegramId, username, subscribed: hasActiveSubscription(user), until: user?.subscription?.until ?? 0 })
 })
 
 app.post('/api/admin/revoke', requireSession(2), requireAdmin, (req: Request, res: Response) => {
-  const telegramId = Number(req.body?.telegramId)
+  const { id: telegramId } = resolveTelegramId(req.body?.identifier ?? req.body?.telegramId)
+  if (!telegramId) return res.status(404).json({ ok: false, error: 'user_not_found' })
   const done = revokeSubscription(telegramId)
-  res.json({ ok: done, error: done ? undefined : 'not_found' })
+  res.json({ ok: done, telegramId, error: done ? undefined : 'not_found' })
 })
 
 // ============================================================

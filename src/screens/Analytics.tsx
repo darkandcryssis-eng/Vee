@@ -30,7 +30,6 @@ function formatHours(ms: number) {
 export default function AnalyticsScreen() {
   const orders = useStore((s) => s.discoveredOrders)
   const sentResponses = useStore((s) => s.sentResponses)
-  const savedIds = useStore((s) => s.savedOrderIds)
   const timeSpentMs = useStore((s) => s.timeSpentMs)
 
   const today = orders.filter((order) => orderAgeMinutes(order) <= 24 * 60)
@@ -48,26 +47,10 @@ export default function AnalyticsScreen() {
   return (
     <div className="screen analytics-screen">
       <div className="analytics-head glow-bg">
-        <div>
-          <p className="kicker">KANT HUB · АНАЛИТИКА</p>
-          <h1 className="display-title">
-            Активность<em>отклики и источники</em>
-          </h1>
-        </div>
-        <div className="analytics-head-grid">
-          <div>
-            <b>{sentResponses.length}</b>
-            <span>откликов отправлено</span>
-          </div>
-          <div>
-            <b>{savedIds.length}</b>
-            <span>сохранено</span>
-          </div>
-          <div>
-            <b>{formatHours(timeSpentMs)}</b>
-            <span>в приложении</span>
-          </div>
-        </div>
+        <p className="kicker">KANT HUB · АНАЛИТИКА</p>
+        <h1 className="display-title">
+          Активность<em>отклики и источники</em>
+        </h1>
       </div>
 
       <motion.div className="analytics-grid" variants={staggerContainer} initial="initial" animate="animate">
@@ -85,16 +68,12 @@ export default function AnalyticsScreen() {
               <span>откликов</span>
             </div>
             <div>
-              <b>{savedIds.length}</b>
-              <span>сохранено</span>
+              <b>{avgResponse.toLocaleString('ru')} ₽</b>
+              <span>средняя цена отклика</span>
             </div>
             <div>
               <b>{formatHours(timeSpentMs)}</b>
               <span>в приложении</span>
-            </div>
-            <div>
-              <b>{avgResponse.toLocaleString('ru')} ₽</b>
-              <span>средняя цена отклика</span>
             </div>
           </div>
         </motion.section>

@@ -3,7 +3,7 @@ import { motion } from 'framer-motion'
 import { ACHIEVEMENTS, levelFromScore, scoreFrom } from '@/data/templates'
 import { useStore } from '@/store/useStore'
 import { arenaOverview, arenaComplete, type ArenaEntry } from '@/lib/api'
-import { IconFire, IconCheck, IconUsers, IconBolt, IconClock } from '@/components/icons'
+import { IconFire, IconCheck, IconBolt, IconClock } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
 import { staggerContainer, staggerItem } from '@/lib/motion'
 
@@ -117,6 +117,23 @@ export default function ArenaScreen() {
 
   const visibleAchievements = showAllAchievements ? ACHIEVEMENTS : ACHIEVEMENTS.slice(0, 10)
 
+  // Награды за топ-3 в конце месяца + статус текущего места пользователя.
+  const REWARDS = [
+    { place: 1, label: 'Месяц подписки', sub: 'первое место' },
+    { place: 2, label: '2 недели подписки', sub: 'второе место' },
+    { place: 3, label: 'Неделя подписки', sub: 'третье место' },
+  ]
+  const thirdScore = board[2]?.score ?? 0
+  const gapToTop3 = myRank > 3 && thirdScore > score ? thirdScore - score + 1 : 0
+  const rankStatus =
+    myRank === 1
+      ? 'Ты лидер месяца — держи первое место'
+      : myRank <= 3
+        ? 'Ты в топ-3 — награда твоя в конце месяца'
+        : gapToTop3 > 0
+          ? `До топ-3: +${gapToTop3.toLocaleString('ru')} очков`
+          : 'Отмечай выполненные заказы и поднимайся в топ-3'
+
   return (
     <div className="screen arena-screen">
       <div className="arena-head glow-bg">
@@ -125,6 +142,31 @@ export default function ArenaScreen() {
           Арена<em>прогресс и топ</em>
         </h1>
       </div>
+
+      {/* Сигнатурный блок: место в топе + награды за топ-3 */}
+      <section className="arena-rank">
+        <div className="arena-rank-main">
+          <span className="arena-rank-label">твоё место</span>
+          <span className="arena-rank-value">#{myRank}</span>
+          <span className={`arena-rank-status ${myRank <= 3 ? 'in' : ''}`}>{rankStatus}</span>
+        </div>
+        <div className="arena-rewards">
+          {REWARDS.map((r) => (
+            <div key={r.place} className={`arena-reward place-${r.place} ${myRank === r.place ? 'current' : ''}`}>
+              <span className="arena-reward-pos">{r.place}</span>
+              <div className="arena-reward-text">
+                <b>{r.label}</b>
+                <span>{r.sub}</span>
+              </div>
+              {myRank === r.place && <span className="arena-reward-you">ты здесь</span>}
+            </div>
+          ))}
+        </div>
+        <p className="arena-rank-note">
+          В конце месяца топ-3 получают бесплатные дни подписки. Для подтверждения отправь в поддержку скриншоты
+          выполненных заказов.
+        </p>
+      </section>
 
       <div className="arena-grid">
         <div className="arena-col">
@@ -224,52 +266,11 @@ export default function ArenaScreen() {
               <span>стрик дней</span>
             </motion.div>
             <motion.div className="mini-stat" variants={staggerItem}>
-              <IconUsers width={20} height={20} style={{ color: 'var(--accent-2)' }} />
-              <b>#{myRank}</b>
-              <span>место в топе</span>
-            </motion.div>
-            <motion.div className="mini-stat" variants={staggerItem}>
               <IconBolt width={20} height={20} style={{ color: 'var(--accent)' }} />
               <b>{completedOrders}</b>
               <span>заказов</span>
             </motion.div>
           </motion.div>
-
-          <div className="ach-card">
-            <div className="theme-head">
-              <h3>Награды месяца</h3>
-              <span>топ-3 в конце месяца</span>
-            </div>
-            <div className="reward-list">
-              <div className="reward-row reward-1">
-                <span className="reward-place">1</span>
-                <div className="reward-info">
-                  <b>Подписка на месяц</b>
-                  <span>первое место в лидерборде</span>
-                </div>
-                <span className="reward-medal">🥇</span>
-              </div>
-              <div className="reward-row reward-2">
-                <span className="reward-place">2</span>
-                <div className="reward-info">
-                  <b>Подписка на 2 недели</b>
-                  <span>второе место в лидерборде</span>
-                </div>
-                <span className="reward-medal">🥈</span>
-              </div>
-              <div className="reward-row reward-3">
-                <span className="reward-place">3</span>
-                <div className="reward-info">
-                  <b>Подписка на неделю</b>
-                  <span>третье место в лидерборде</span>
-                </div>
-                <span className="reward-medal">🥉</span>
-              </div>
-            </div>
-            <p className="reward-note">
-              Чтобы подтвердить честность, отправь в поддержку скриншоты выполненных заказов.
-            </p>
-          </div>
 
           <div className="ach-card">
             <div className="ach-head">

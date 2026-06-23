@@ -56,26 +56,31 @@ export default function AdminScreen() {
   }
 
   const grant = async () => {
-    const id = Number(grantId)
+    const identifier = grantId.trim()
     const days = Number(grantDays)
-    if (!id || !days) {
-      setGrantResult('Укажи корректный Telegram ID и срок')
+    if (!identifier || !days) {
+      setGrantResult('Укажи @username или ID и срок')
       return
     }
-    const ok = await adminGrant(id, days, grantTier)
-    setGrantResult(ok ? `Выдан ${grantTier === 'pro' ? 'PRO' : 'базовый'} доступ ${id} на ${days} дн` : 'Ошибка')
-    if (ok) void load()
+    const res = await adminGrant(identifier, days, grantTier)
+    if (res.ok) {
+      const who = res.username ? `@${res.username}` : res.telegramId
+      setGrantResult(`Выдан ${grantTier === 'pro' ? 'PRO' : 'базовый'} доступ ${who} на ${days} дн`)
+      void load()
+    } else {
+      setGrantResult(res.error === 'user_not_found' ? 'Пользователь не найден (он должен был открыть бота)' : 'Ошибка')
+    }
   }
 
   const revoke = async () => {
-    const id = Number(grantId)
-    if (!id) {
-      setGrantResult('Укажи Telegram ID')
+    const identifier = grantId.trim()
+    if (!identifier) {
+      setGrantResult('Укажи @username или ID')
       return
     }
-    const ok = await adminRevoke(id)
-    setGrantResult(ok ? `Подписка отозвана у ${id}` : 'Пользователь не найден')
-    if (ok) void load()
+    const res = await adminRevoke(identifier)
+    setGrantResult(res.ok ? `Подписка отозвана` : res.error === 'user_not_found' ? 'Пользователь не найден' : 'Ошибка')
+    if (res.ok) void load()
   }
 
   return (
@@ -141,8 +146,8 @@ export default function AdminScreen() {
         <section className="admin-card">
           <h3>Выдать / отозвать подписку</h3>
           <label className="admin-field">
-            <span>Telegram ID</span>
-            <input value={grantId} onChange={(e) => setGrantId(e.target.value)} placeholder="напр. 123456789" />
+            <span>Пользователь</span>
+            <input value={grantId} onChange={(e) => setGrantId(e.target.value)} placeholder="@username или ID" />
           </label>
           <label className="admin-field">
             <span>Срок (дней)</span>
@@ -196,7 +201,12 @@ export default function AdminScreen() {
           <h3>Последние пользователи</h3>
           <div className="admin-users">
             {data?.recentUsers.map((u) => (
-              <div key={u.telegramId} className="admin-user-row">
+              <button
+                key={u.telegramId}
+                className="admin-user-row admin-user-click"
+                onClick={() => setGrantId(u.username ? `@${u.username}` : String(u.telegramId))}
+                title="Подставить в поле выдачи подписки"
+              >
                 <div className="admin-user-name">
                   <b>{u.firstName || u.username || u.telegramId}</b>
                   <span>{u.username ? `@${u.username}` : u.telegramId}</span>
@@ -205,7 +215,7 @@ export default function AdminScreen() {
                   {u.subscribed ? 'подписка' : 'нет'}
                 </span>
                 <span className="admin-user-time">{timeAgo(u.lastLoginAt)}</span>
-              </div>
+              </button>
             ))}
             {!data?.recentUsers.length && <p className="admin-muted">Пока нет пользователей.</p>}
           </div>
