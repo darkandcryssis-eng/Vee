@@ -101,7 +101,12 @@ export const EXCHANGES: Exchange[] = [
   { id: 'tg-montajzakazy', name: 'Заказы Монтаж', color: '#f59e0b', short: 'ЗМ', type: 'telegram', url: 'https://t.me/montaj_zakazy', parserSlug: 'montaj_zakazy' },
   { id: 'tg-videojob', name: 'Video Job', color: '#06b6d4', short: 'VJB', type: 'telegram', url: 'https://t.me/videojob', parserSlug: 'videojob' },
   { id: 'tg-reelsjob', name: 'Reels Job', color: '#22c55e', short: 'RJ', type: 'telegram', url: 'https://t.me/reelsjob', parserSlug: 'reelsjob' },
+  { id: 'tg-reelsexpert', name: 'Reels Эксперт', color: '#ec4899', short: 'RE', type: 'telegram', url: 'https://t.me/reelsexpertreels', parserSlug: 'reelsexpertreels' },
+  { id: 'tg-editorsvideo', name: 'Монтажёры/Рилс', color: '#0ea5e9', short: 'МР', type: 'telegram', url: 'https://t.me/editors_video', parserSlug: 'editors_video' },
+  { id: 'tg-realvideoclient', name: 'Видеомонтаж · Вакансии', color: '#f43f5e', short: 'ВВ', type: 'telegram', url: 'https://t.me/real_video_client', parserSlug: 'real_video_client' },
+  { id: 'tg-distantsiya', name: 'Дистанция · Фриланс', color: '#0ea5e9', short: 'ДС', type: 'telegram', url: 'https://t.me/distantsiya', parserSlug: 'distantsiya' },
   { id: 'fl', name: 'FL.ru', color: '#ff6a3d', short: 'FL', type: 'marketplace', url: 'https://fl.ru' },
+  { id: 'hh', name: 'hh.ru', color: '#d6001c', short: 'HH', type: 'marketplace', url: 'https://hh.ru' },
   { id: 'freelanceru', name: 'Freelance.ru', color: '#2563eb', short: 'FR', type: 'marketplace', url: 'https://freelance.ru/task?q=&a=1&v=1&c%5B%5D=565' },
   { id: 'kwork', name: 'Kwork', color: '#2563eb', short: 'KW', type: 'marketplace', url: 'https://kwork.ru' },
 ]
@@ -182,6 +187,8 @@ export interface Order {
   marketFloor?: number
   responseRate?: number
   hot?: boolean
+  /** Помечен пользователями как скам (репорт-система, видно всем). */
+  scam?: boolean
   /** Когда заказ впервые попал в приложение (ставится стором) — для честного старения. */
   discoveredAt?: number
 }

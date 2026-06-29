@@ -6,7 +6,7 @@ import { staggerContainer, staggerItem } from '@/lib/motion'
 import { handleExternalClick } from '@/lib/openExternal'
 
 const STATUS_LABELS: Record<SavedOrderStatus, string> = {
-  saved: 'Сохранен',
+  saved: 'Сохранён',
   review: 'Разобрать',
   responded: 'Откликнулся',
   waiting: 'Жду ответ',
@@ -20,6 +20,7 @@ export default function SavedScreen({ onRespond }: { onRespond: (order: Order) =
   const savedMeta = useStore((s) => s.savedOrders ?? [])
   const toggleSave = useStore((s) => s.toggleSave)
   const updateSavedOrder = useStore((s) => s.updateSavedOrder)
+  const sentResponses = useStore((s) => s.sentResponses)
 
   const savedOrders = savedIds
     .map((id) => {
@@ -42,7 +43,7 @@ export default function SavedScreen({ onRespond }: { onRespond: (order: Order) =
     <div className="screen saved-screen">
       <div className="saved-head glow-bg">
         <div className="saved-head-text">
-          <p className="kicker">KANT HUB · СОХРАНЕННЫЕ ЗАКАЗЫ</p>
+          <p className="kicker">KANT HUB · СОХРАНЁННЫЕ ЗАКАЗЫ</p>
           <h1 className="display-title">
             Избранное<em>вернуться позже</em>
           </h1>
@@ -64,6 +65,11 @@ export default function SavedScreen({ onRespond }: { onRespond: (order: Order) =
         <motion.div className="saved-grid" variants={staggerContainer} initial="initial" animate="animate">
           {savedOrders.map(({ order, meta }, index) => {
             const source = exchangeById(order.exchangeId)
+            const resp = sentResponses.find((r) => r.orderId === order.id)
+            const since = resp?.sentAt ?? meta.savedAt
+            const daysSince = Math.floor((Date.now() - since) / 86_400_000)
+            const needsFollowup =
+              (meta.status === 'responded' || meta.status === 'waiting') && daysSince >= 2
             return (
               <motion.article
                 key={order.id}
@@ -87,6 +93,16 @@ export default function SavedScreen({ onRespond }: { onRespond: (order: Order) =
                   <span>{order.language === 'ru' ? 'RU' : 'EN'}</span>
                   <span>{order.budget.toLocaleString('ru')} ₽</span>
                 </div>
+
+                {needsFollowup && (
+                  <div className="saved-followup">
+                    <IconClock width={14} height={14} />
+                    <span>
+                      Прошло {daysSince} дн, а заказчик молчит. Напомни о себе — короткое повторное сообщение часто решает.
+                    </span>
+                    <button onClick={() => onRespond(order)}>Написать снова</button>
+                  </div>
+                )}
 
                 <label className="saved-field">
                   <span>Заметка</span>

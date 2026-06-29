@@ -206,3 +206,83 @@ export const IconMenu = (p: P) => (
     <path d="M4 6h16M4 12h16M4 18h16" />
   </svg>
 )
+
+export const IconChevron = (p: P) => (
+  <svg {...base(p)}>
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+)
+
+export const IconMail = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="m3 7 9 6 9-6" />
+  </svg>
+)
+
+export const IconPlay = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="3" y="5" width="18" height="14" rx="4" />
+    <path d="m10 9 5 3-5 3V9Z" />
+  </svg>
+)
+
+export const IconMic = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="9" y="3" width="6" height="11" rx="3" />
+    <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+  </svg>
+)
+
+export const IconVolume = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 9v6h4l5 4V5L8 9H4Z" />
+    <path d="M16 9a3 3 0 0 1 0 6M18.5 7a6 6 0 0 1 0 10" />
+  </svg>
+)
+
+export const IconVolumeOff = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 9v6h4l5 4V5L8 9H4Z" />
+    <path d="m16 9 5 6M21 9l-5 6" />
+  </svg>
+)
+
+export const IconCopy = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="9" y="9" width="11" height="11" rx="2" />
+    <path d="M5 15a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2" />
+  </svg>
+)
+
+export const IconLike = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 10v11H4a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1h3Z" />
+    <path d="M7 10l5-7a2.5 2.5 0 0 1 2.4 3.2L13.5 9H20a2 2 0 0 1 2 2.3l-1.2 7A2 2 0 0 1 18.8 20H7" />
+  </svg>
+)
+
+export const IconDislike = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 14V3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h3Z" />
+    <path d="M7 14l5 7a2.5 2.5 0 0 0 2.4-3.2L13.5 15H20a2 2 0 0 0 2-2.3l-1.2-7A2 2 0 0 0 18.8 4H7" />
+  </svg>
+)
+
+export const IconCornerArrow = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 5v7a3 3 0 0 0 3 3h13M15 11l5 4-5 4" />
+  </svg>
+)
+
+export const IconSun = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </svg>
+)
+export const IconMoon = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+  </svg>
+)

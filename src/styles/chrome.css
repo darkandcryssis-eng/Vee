@@ -1,14 +1,14 @@
-/* ===== TitleBar ===== */
+/* ===== TitleBar (Astoria editorial chrome) ===== */
 .titlebar {
   height: var(--header-h);
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 0 24px;
-  background: rgba(10, 10, 12, 0.6);
-  backdrop-filter: blur(18px) saturate(1.1);
-  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+  padding: 0 18px;
+  background: color-mix(in srgb, var(--bg-0) 72%, transparent);
+  backdrop-filter: blur(16px) saturate(1.1);
+  -webkit-backdrop-filter: blur(16px) saturate(1.1);
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 50;
@@ -23,7 +23,7 @@
 }
 .tb-left-clickable {
   cursor: pointer;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   padding: 4px 8px 4px 4px;
   margin-left: -4px;
   transition: background 0.15s ease;
@@ -34,12 +34,13 @@
 .tb-avatar {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  border-radius: 9px;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  border-radius: 50%;
+  font-family: var(--font-display);
   font-weight: 700;
-  font-size: 14px;
+  font-size: 15px;
   color: var(--accent-ink, #fff);
   background: var(--accent);
   border: 1px solid var(--border);
@@ -58,10 +59,13 @@
   min-width: 0;
 }
 .tb-app-name {
-  font-size: 13.5px;
-  font-weight: 600;
+  font-family: 'Playfair Display', var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  text-transform: none;
   color: var(--text-0);
-  max-width: 220px;
+  max-width: 240px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -71,21 +75,21 @@
   height: 7px;
   flex: 0 0 7px;
   border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 8px var(--green);
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
 }
 
-/* Единая «капсула» навигации по центру (как в референсе Kant) */
+/* Навигация — пунктирная «строка» Astoria, без капсул. */
 .tb-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding: 4px;
-  border-radius: 13px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03), 0 4px 18px rgba(0, 0, 0, 0.35);
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .tb-pill {
   position: relative;
@@ -93,29 +97,28 @@
   align-items: center;
   gap: 7px;
   min-height: 32px;
-  padding: 7px 15px;
-  border-radius: 9px;
-  font-size: 13px;
-  font-weight: 600;
+  padding: 7px 12px;
+  border-radius: 0;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--text-2);
   background: transparent;
   border: 0;
-  transition: color 0.18s ease;
+  border-bottom: 2px solid transparent;
+  transition: color 0.18s ease, border-color 0.18s ease;
 }
 .tb-pill:hover {
-  color: var(--text-1);
-}
-.tb-pill.active {
   color: var(--text-0);
 }
+.tb-pill.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
 .tb-pill-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: 9px;
-  background: var(--surface-3);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-sm);
+  display: none;
 }
 .tb-pill svg,
 .tb-pill-label {
@@ -175,11 +178,22 @@
   right: 92px;
   z-index: 80;
   width: 290px;
+  max-width: calc(100vw - 24px);
   padding: 14px;
   border-radius: 10px;
   background: rgba(5, 5, 7, 0.96);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow-soft);
+}
+@media (max-width: 600px) {
+  .notify-popover {
+    position: fixed;
+    top: calc(var(--header-h) + 8px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-width: none;
+  }
 }
 .notify-row {
   display: grid;

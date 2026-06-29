@@ -1,14 +1,23 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { EXCHANGES, TIER_LIST, type Order, type SkillTier, TIERS, tierMeta, orderAgeMinutes } from '@/data/catalog'
+import { EXCHANGES, type Order, TIERS, tierMeta, orderAgeMinutes } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
 import { levelFromScore, scoreFrom } from '@/data/templates'
 import OrderCard from '@/components/OrderCard'
 import { staggerContainer, staggerItem } from '@/lib/motion'
-import { IconSearch, IconShield } from '@/components/icons'
+import { IconSearch, IconShield, IconBack } from '@/components/icons'
 
 type SortMode = 'match' | 'new' | 'budget'
-type TierFilter = 'all' | SkillTier
+
+const NICHE_OPTIONS: { id: string; label: string }[] = [
+  { id: 'Reels / Shorts', label: 'Reels' },
+  { id: 'Motion Design', label: 'Моушн' },
+  { id: 'YouTube', label: 'YouTube' },
+  { id: 'Gaming', label: 'Игровые' },
+  { id: 'Wedding', label: 'Свадьбы' },
+  { id: 'Subtitles', label: 'Субтитры' },
+  { id: 'Video Editing', label: 'Прочее' },
+]
 
 const isLowball = (order: Order) => order.budget < Math.max(order.marketFloor ?? 0, tierMeta(order.tier).minFairBudget)
 
@@ -39,9 +48,44 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
   const lvl = levelFromScore(scoreFrom(completedOrders, streak))
 
   const { mode, sourceFilter, tierFilter, sort, safeOnly } = feedFilters
-  const setTierFilter = (value: TierFilter) => setFeedFilters({ tierFilter: value })
+  const niches = feedFilters.niches ?? []
+  const budgetAsc = feedFilters.budgetAsc ?? false
+  const budgetMin = feedFilters.budgetMin ?? 0
+  const budgetMax = feedFilters.budgetMax ?? 0
   const setSort = (value: SortMode) => setFeedFilters({ sort: value })
+  const onBudgetSort = () => {
+    if (sort === 'budget') setFeedFilters({ budgetAsc: !budgetAsc })
+    else setFeedFilters({ sort: 'budget' })
+  }
+  const toggleNiche = (id: string) => {
+    const set = new Set(niches)
+    if (set.has(id)) set.delete(id)
+    else set.add(id)
+    setFeedFilters({ niches: [...set] })
+  }
   const [query, setQuery] = useState('')
+
+  // Прокрутка панели фильтров стрелками (на телефоне/узком экране).
+  const filtersRef = useRef<HTMLDivElement>(null)
+  const [ff, setFf] = useState({ left: false, right: false })
+  const updateFf = () => {
+    const el = filtersRef.current
+    if (!el) return
+    setFf({
+      left: el.scrollLeft > 4,
+      right: el.scrollLeft + el.clientWidth < el.scrollWidth - 4,
+    })
+  }
+  useEffect(() => {
+    updateFf()
+    const onResize = () => updateFf()
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  const scrollFilters = (dir: 1 | -1) => {
+    filtersRef.current?.scrollBy({ left: dir * 200, behavior: 'smooth' })
+  }
 
   // Backend уже отдает только монтажные реальные заказы с прямыми ссылками.
   const allOrders = useMemo(
@@ -53,7 +97,15 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
       }),
     [discoveredOrders, dismissedOrderIds, disabledSources],
   )
-  const hiddenCount = (discoveredOrders ?? []).length - allOrders.length
+  const hiddenCount = useMemo(
+    () =>
+      (discoveredOrders ?? []).filter((o) => {
+        if (!dismissedOrderIds.includes(o.id)) return false
+        const sourceKey = o.exchangeId.startsWith('tg-') ? 'telegram' : o.exchangeId
+        return !disabledSources.includes(sourceKey)
+      }).length,
+    [discoveredOrders, dismissedOrderIds, disabledSources],
+  )
 
   const baseOrders = useMemo(() => {
     let list = [...allOrders]
@@ -63,8 +115,11 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
     }
 
     if (tierFilter !== 'all') list = list.filter((o) => o.tier === tierFilter)
+    if (niches.length) list = list.filter((o) => niches.includes(o.niche))
     if (languageFilter !== 'all') list = list.filter((o) => o.language === languageFilter)
     if (safeOnly) list = list.filter((o) => !isLowball(o))
+    if (budgetMin > 0) list = list.filter((o) => o.budget >= budgetMin)
+    if (budgetMax > 0) list = list.filter((o) => o.budget > 0 && o.budget <= budgetMax)
     if (query.trim()) {
       const q = query.trim().toLowerCase()
       list = list.filter((o) => {
@@ -80,7 +135,7 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
     }
 
     return list
-  }, [allOrders, mode, query, savedIds, safeOnly, languageFilter, tierFilter])
+  }, [allOrders, mode, query, savedIds, safeOnly, languageFilter, tierFilter, niches, budgetMin, budgetMax])
 
   const filtered = useMemo(() => {
     const list =
@@ -93,11 +148,11 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
 
     list.sort((a, b) => {
       if (sort === 'new') return orderAgeMinutes(a) - orderAgeMinutes(b) || (a.id < b.id ? -1 : 1)
-      if (sort === 'budget') return b.budget - a.budget || (a.id < b.id ? -1 : 1)
+      if (sort === 'budget') return (budgetAsc ? a.budget - b.budget : b.budget - a.budget) || (a.id < b.id ? -1 : 1)
       return orderScore(b) - orderScore(a) || (a.id < b.id ? -1 : 1)
     })
     return list
-  }, [baseOrders, sourceFilter, sort])
+  }, [baseOrders, sourceFilter, sort, budgetAsc])
 
   // Показываем только источники, у которых реально есть заказы.
   const sourceRows = useMemo(() => {
@@ -115,6 +170,13 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
     return [{ id: 'telegram', name: 'TG', color: '#0ea5e9', count: tgCount }, ...marketplaceRows]
   }, [baseOrders])
 
+  // Пересчитываем видимость стрелок прокрутки фильтров при изменении набора фильтров/данных.
+  useEffect(() => {
+    const id = window.setTimeout(updateFf, 50)
+    return () => window.clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sourceRows.length, tierFilter, query])
+
   const hotCount = filtered.filter((o) => o.hot).length
   const freshCount = filtered.filter((o) => orderAgeMinutes(o) <= 60).length
   const liveCount = discoveredOrders?.length ?? 0
@@ -126,9 +188,9 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
     : ''
   const radarText =
     liveCount > 0
-      ? `ОНЛАЙН · ${sourceRows.length} источников · ${freshCount} свежих · ${liveCount} live`
+      ? `ОНЛАЙН · ${sourceRows.length} источников · ${freshCount} свежих · ${liveCount} в ленте`
       : ordersSyncStatus === 'syncing'
-        ? 'СКАНИРУЕМ ИСТОЧНИКИ...'
+        ? 'СКАНИРУЕМ ИСТОЧНИКИ…'
         : ordersSyncStatus === 'error'
           ? `СЕТЬ НЕ ОТВЕТИЛА${syncTime ? ` · ${syncTime}` : ''}`
           : `ИСТОЧНИКИ ПОКА МОЛЧАТ${syncTime ? ` · ${syncTime}` : ''}`
@@ -151,13 +213,13 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
         <div className="oh-left">
           <p className="kicker">KANT HUB · РАДАР ЗАКАЗОВ</p>
           <h1 className="display-title">
-            Заказы<em>workspace</em>
+            Заказы<em>живая лента</em>
           </h1>
           <div className="radar-console">
             <div className="radar-search">
               <IconSearch width={16} height={16} />
               <input
-                placeholder="Найти заказ, клиента, тег или биржу..."
+                placeholder="Найти заказ, клиента, тег или биржу…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -183,7 +245,7 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
             <span className="oh-stat-val" style={{ color: 'var(--green)' }}>
               {hotCount}
             </span>
-            <span className="oh-stat-lbl">hot</span>
+            <span className="oh-stat-lbl">горящих</span>
           </div>
         </div>
       </div>
@@ -205,28 +267,34 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
             <button className={sort === 'new' ? 'on' : ''} onClick={() => setSort('new')}>
               Новые
             </button>
-            <button className={sort === 'budget' ? 'on' : ''} onClick={() => setSort('budget')}>
+            <button className={sort === 'budget' ? 'on' : ''} onClick={onBudgetSort}>
               Бюджет
+              {sort === 'budget' && <span className={`sort-arrow ${budgetAsc ? 'up' : ''}`}>▼</span>}
             </button>
           </div>
         </div>
 
-        <div className="feed-filters">
-          <div className="fbar-group">
-            <button className={`fbar-chip ${tierFilter === 'all' ? 'on' : ''}`} onClick={() => setTierFilter('all')}>
-              Все уровни
-            </button>
-            {TIER_LIST.map((tier) => (
+        <div className={`feed-filters-wrap ${ff.left ? 'has-left' : ''} ${ff.right ? 'has-right' : ''}`}>
+          <button className={`ff-arrow left ${ff.left ? 'show' : ''}`} onClick={() => scrollFilters(-1)} aria-label="Прокрутить фильтры влево">
+            <IconBack width={16} height={16} />
+          </button>
+          <div className="feed-filters" ref={filtersRef} onScroll={updateFf}>
+            <div className="fbar-group">
               <button
-                key={tier.id}
-                className={`fbar-chip ${tierFilter === tier.id ? 'on' : ''}`}
-                onClick={() => setTierFilter(tier.id)}
-                style={{ ['--tc' as string]: tier.color }}
+                className={`fbar-chip ${niches.length === 0 ? 'on' : ''}`}
+                onClick={() => setFeedFilters({ niches: [] })}
               >
-                <span className="fbar-dot" />
-                {tier.name}
+                Все ниши
               </button>
-            ))}
+              {NICHE_OPTIONS.map((n) => (
+                <button
+                  key={n.id}
+                  className={`fbar-chip ${niches.includes(n.id) ? 'on' : ''}`}
+                  onClick={() => toggleNiche(n.id)}
+                >
+                  {n.label}
+                </button>
+              ))}
           </div>
 
           <span className="fbar-div" />
@@ -277,11 +345,45 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
             </button>
           </div>
 
+          <span className="fbar-div" />
+
+          <div className={`fbar-price ${budgetMin > 0 || budgetMax > 0 ? 'on' : ''}`}>
+            <span className="fbar-price-label">₽</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              placeholder="от"
+              value={budgetMin || ''}
+              onChange={(e) => setFeedFilters({ budgetMin: Math.max(0, Number(e.target.value) || 0) })}
+            />
+            <span className="fbar-price-dash">–</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              placeholder="до"
+              value={budgetMax || ''}
+              onChange={(e) => setFeedFilters({ budgetMax: Math.max(0, Number(e.target.value) || 0) })}
+            />
+            {(budgetMin > 0 || budgetMax > 0) && (
+              <button
+                className="fbar-price-clear"
+                onClick={() => setFeedFilters({ budgetMin: 0, budgetMax: 0 })}
+                aria-label="Сбросить цену"
+              >
+                ✕
+              </button>
+            )}
+          </div>
+
           {hiddenCount > 0 && (
             <button className="fbar-chip ghost" onClick={restoreDismissed}>
               Показать скрытые ({hiddenCount})
             </button>
           )}
+          </div>
+          <button className={`ff-arrow right ${ff.right ? 'show' : ''}`} onClick={() => scrollFilters(1)} aria-label="Прокрутить фильтры вправо">
+            <IconBack width={16} height={16} />
+          </button>
         </div>
 
         <div className="orders-list">
@@ -289,7 +391,7 @@ export default function OrdersScreen({ onRespond }: { onRespond: (o: Order) => v
             <div className={`empty ${ordersSyncStatus === 'syncing' ? 'scanning' : ''}`}>
               {ordersSyncStatus === 'syncing' && <span className="spinner" />}
               {ordersSyncStatus === 'syncing'
-                ? 'Сканируем Telegram-каналы и биржи...'
+                ? 'Сканируем Telegram-каналы и биржи…'
                 : ordersSyncMessage || 'Пока нет найденных заказов по монтажу. Нажми обновление вверху, чтобы просканировать источники.'}
             </div>
           ) : filtered.length === 0 ? (

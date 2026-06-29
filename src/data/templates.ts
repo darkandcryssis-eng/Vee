@@ -63,10 +63,7 @@ const CORE_ACHIEVEMENTS: Achievement[] = [
   { id: 'streak_7', title: 'Дисциплина', description: '7 дней подряд активности', emoji: '⚡', xp: 150 },
   { id: 'responses_10', title: 'Активист', description: '10 откликов отправлено', emoji: '💬', xp: 120 },
   { id: 'responses_50', title: 'Машина откликов', description: '50 откликов отправлено', emoji: '🤖', xp: 400 },
-  { id: 'saved_5', title: 'Куратор заказов', description: 'Сохранить 5 хороших заказов', emoji: '🔖', xp: 90 },
   { id: 'first_reply', title: 'Есть ответ', description: 'Получить первый ответ на отклик', emoji: '✅', xp: 130 },
-  { id: 'deadline_set', title: 'Под контролем', description: 'Поставить дедлайн сохраненному заказу', emoji: '⏱️', xp: 80 },
-  { id: 'note_added', title: 'С контекстом', description: 'Добавить заметку к заказу', emoji: '📝', xp: 60 },
   { id: 'foreign_filter', title: 'Глобальный поиск', description: 'Включить фильтр иностранных заказов', emoji: '🌐', xp: 80 },
   { id: 'fair_player', title: 'Честная игра', description: '5 откликов с осознанной ценой', emoji: '🛡️', xp: 200 },
   { id: 'level_up_pro', title: 'Профи в деле', description: 'Достичь уровня Профи', emoji: '🎯', xp: 300 },
@@ -75,29 +72,7 @@ const CORE_ACHIEVEMENTS: Achievement[] = [
   { id: 'portfolio', title: 'Витрина', description: 'Заполнить портфолио', emoji: '🖼️', xp: 90 },
 ]
 
-const ACHIEVEMENT_SERIES = [
-  { prefix: 'resp', title: 'Отклики', description: 'Отправлять отклики с осознанной ценой', emoji: '✉️', xp: 20 },
-  { prefix: 'save', title: 'Сохранения', description: 'Собирать хорошие заказы в избранном', emoji: '🔖', xp: 18 },
-  { prefix: 'streak', title: 'Серия дней', description: 'Возвращаться в KantHUB каждый день', emoji: '🔥', xp: 24 },
-  { prefix: 'budget', title: 'Бюджеты', description: 'Работать с честными бюджетами', emoji: '💎', xp: 26 },
-  { prefix: 'source', title: 'Источники', description: 'Находить заказы из разных источников', emoji: '📡', xp: 22 },
-  { prefix: 'niche', title: 'Ниши', description: 'Открывать разные ниши видеомонтажа', emoji: '🎞️', xp: 21 },
-  { prefix: 'quality', title: 'Качество', description: 'Выбирать заказы с высоким шансом ответа', emoji: '✅', xp: 25 },
-]
-
-const GENERATED_ACHIEVEMENTS: Achievement[] = Array.from({ length: 84 }, (_, index) => {
-  const series = ACHIEVEMENT_SERIES[index % ACHIEVEMENT_SERIES.length]
-  const level = Math.floor(index / ACHIEVEMENT_SERIES.length) + 1
-  return {
-    id: `${series.prefix}_${level}`,
-    title: `${series.title} ${level}`,
-    description: `${series.description}. Ранг ${level}.`,
-    emoji: series.emoji,
-    xp: series.xp + level * 6,
-  }
-})
-
-export const ACHIEVEMENTS: Achievement[] = [...CORE_ACHIEVEMENTS, ...GENERATED_ACHIEVEMENTS].slice(0, 100)
+export const ACHIEVEMENTS: Achievement[] = CORE_ACHIEVEMENTS
 
 // ===== Лидерборд =====
 export interface LeaderboardEntry {
@@ -162,10 +137,10 @@ export interface BgTheme {
 }
 
 export const BG_THEMES: BgTheme[] = [
-  { id: 'kant', name: 'KantHUB', accent: '#3b82f6', minLevel: 1 },
-  { id: 'aurora', name: 'Aurora', accent: '#22d3ee', minLevel: 3 },
-  { id: 'ember', name: 'Ember', accent: '#fb7185', minLevel: 5 },
-  { id: 'lime', name: 'Lime', accent: '#34d399', minLevel: 8 },
-  { id: 'gold', name: 'Gold', accent: '#fbbf24', minLevel: 12 },
-  { id: 'ice', name: 'Ice', accent: '#60a5fa', minLevel: 16 },
+  { id: 'kant', name: 'Astoria', accent: '#ba6a87', minLevel: 1 },
+  { id: 'aurora', name: 'Unbound', accent: '#7099a1', minLevel: 3 },
+  { id: 'ember', name: 'Unity', accent: '#a3757d', minLevel: 5 },
+  { id: 'lime', name: 'Knowledge', accent: '#829988', minLevel: 8 },
+  { id: 'gold', name: 'Hope', accent: '#ab9150', minLevel: 12 },
+  { id: 'ice', name: 'Liberty', accent: '#8d94b8', minLevel: 16 },
 ]

@@ -4,7 +4,7 @@
 import { withProxy } from './net'
 import { fetchKworkProjects, kworkConfigured, type KworkProject } from './kwork'
 import { NEURO_FILTER } from './config'
-import { analyzeOrdersAI } from './neuro'
+import { analyzeOrdersAI, cachedOrderVerdicts } from './neuro'
 
 export type SkillTier = 'novice' | 'master'
 export type OrderLanguage = 'ru' | 'en'
@@ -47,6 +47,8 @@ export interface BackendOrder {
   marketFloor?: number
   responseRate?: number
   hot?: boolean
+  /** Помечен пользователями как скам (репорт-система). */
+  scam?: boolean
 }
 
 const VIDEO_KEYWORDS = [
@@ -93,21 +95,24 @@ const TG_SOURCES: ParserSource[] = [
   { id: 'tg-montajzakazy', name: 'Заказы Монтаж', short: 'ЗМ', color: '#f59e0b', slug: 'montaj_zakazy', channelUrl: 'https://t.me/montaj_zakazy' },
   { id: 'tg-videojob', name: 'Video Job', short: 'VJB', color: '#06b6d4', slug: 'videojob', channelUrl: 'https://t.me/videojob' },
   { id: 'tg-reelsjob', name: 'Reels Job', short: 'RJ', color: '#22c55e', slug: 'reelsjob', channelUrl: 'https://t.me/reelsjob' },
+  { id: 'tg-reelsexpert', name: 'Reels Эксперт', short: 'RE', color: '#ec4899', slug: 'reelsexpertreels', channelUrl: 'https://t.me/reelsexpertreels' },
+  { id: 'tg-editorsvideo', name: 'Монтажёры/Рилс', short: 'МР', color: '#0ea5e9', slug: 'editors_video', channelUrl: 'https://t.me/editors_video' },
+  { id: 'tg-realvideoclient', name: 'Видеомонтаж · Вакансии', short: 'ВВ', color: '#f43f5e', slug: 'real_video_client', channelUrl: 'https://t.me/real_video_client' },
+  { id: 'tg-distantsiya', name: 'Дистанция · Фриланс', short: 'ДС', color: '#0ea5e9', slug: 'distantsiya', channelUrl: 'https://t.me/distantsiya' },
 ]
 
-// FL.ru отключён: на бирже для отклика нужен платный PRO-аккаунт, обойти нельзя — не показываем такие заказы.
+// FL.ru / Freelance.ru отключены: на бирже для отклика нужен платный аккаунт — не показываем такие заказы.
 const RSS_SOURCES: ParserSource[] = []
+const HTML_SOURCES: ParserSource[] = []
 
-const HTML_SOURCES: ParserSource[] = [
-  {
-    id: 'freelanceru',
-    name: 'Freelance.ru',
-    short: 'FR',
-    color: '#2563eb',
-    channelUrl: 'https://freelance.ru',
-    listUrl: 'https://freelance.ru/task?q=&a=1&v=1&c%5B%5D=565',
-  },
-]
+// hh.ru — публичный API вакансий (api.hh.ru). Берём вакансии по видеомонтажу.
+const HH_SOURCE: ParserSource = {
+  id: 'hh',
+  name: 'hh.ru',
+  short: 'HH',
+  color: '#d6001c',
+  channelUrl: 'https://hh.ru',
+}
 
 // Биржа Kwork — данные приходят из авторизованного мобильного API (server/kwork.ts).
 const KWORK_SOURCE: ParserSource = {
@@ -538,7 +543,8 @@ export function buildOrder(
     id: raw.uid,
     title: buildTitle(raw.text),
     description: raw.text.replace(/\n{2,}/g, '\n').slice(0, 1200),
-    budget: Math.round(safeBudget / 100) * 100,
+    // Бюджет 0 = «по договорённости» (цена в заказе не указана). Не выдумываем число.
+    budget: budget > 0 ? Math.round(budget / 100) * 100 : 0,
     currency: 'RUB',
     tier,
     exchangeId: source.id,
@@ -565,10 +571,18 @@ function extractTelegramBlocks(html: string) {
 }
 
 function extractMessageText(block: string) {
+  // Срезаем виджет реакций, чтобы их эмодзи и счётчики не попадали в текст заказа.
+  const cleaned = block.replace(
+    /<(?:a|div|span)\b(?=[^>]*\btgme_widget_message_reactions?\b)[\s\S]*?(?=<div\b(?=[^>]*\btgme_widget_message_(?:footer|text)\b)|<time\b|$)/i,
+    '',
+  )
   const textMatch =
-    block.match(/<div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>([\s\S]*?)(?:<div\b(?=[^>]*\btgme_widget_message_footer\b)|<span\b(?=[^>]*\btgme_widget_message_views\b)|<time\b|<\/div>\s*<\/div>)/i) ??
-    block.match(/<div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>([\s\S]*?)<\/div>/i)
-  return textMatch ? htmlToText(textMatch[1], true) : ''
+    cleaned.match(/<div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>([\s\S]*?)(?:<div\b(?=[^>]*\btgme_widget_message_footer\b)|<span\b(?=[^>]*\btgme_widget_message_views\b)|<time\b|<\/div>\s*<\/div>)/i) ??
+    cleaned.match(/<div\b(?=[^>]*\btgme_widget_message_text\b)[^>]*>([\s\S]*?)<\/div>/i)
+  let txt = textMatch ? htmlToText(textMatch[1], true) : ''
+  // Подстраховка: срезаем «хвост реакций» вида «👍 5 ❤️ 2» в конце текста.
+  txt = txt.replace(/(?:\s*[\u2190-\u2BFF\u{1F000}-\u{1FAFF}\uFE0F]+\s*\d+\s*){2,}\s*$/u, '').trim()
+  return txt
 }
 
 function postNumber(postId: string) {
@@ -599,7 +613,7 @@ async function parseTelegramSource(source: ParserSource): Promise<BackendOrder[]
   let before: number | null = null
   let reachedAny = false
 
-  for (let page = 0; page < 5; page++) {
+  for (let page = 0; page < 8; page++) {
     const url = before ? `https://t.me/s/${source.slug}?before=${before}` : `https://t.me/s/${source.slug}`
     const html = await fetchText(url)
     if (!html) break
@@ -624,9 +638,9 @@ async function parseTelegramSource(source: ParserSource): Promise<BackendOrder[]
           uid: `tg-${postId.replace('/', '-')}`,
         }),
       )
-      if (orders.length >= 60) break
+      if (orders.length >= 120) break
     }
-    if (!before || orders.length >= 60) break
+    if (!before || orders.length >= 120) break
     before -= 1
   }
 
@@ -827,7 +841,7 @@ function mapKworkProject(project: KworkProject): BackendOrder | null {
     id: `kwork-${id}`,
     title: buildTitle(text),
     description: description.replace(/\n{2,}/g, '\n').slice(0, 1200) || title,
-    budget: Math.round(safeBudget / 100) * 100,
+    budget: budget > 0 ? Math.round(budget / 100) * 100 : 0,
     currency: 'RUB',
     tier,
     exchangeId: KWORK_SOURCE.id,
@@ -884,6 +898,59 @@ export function dedupeOrders(all: BackendOrder[]): BackendOrder[] {
   return deduped
 }
 
+/** hh.ru: вакансии по видеомонтажу через публичный API (api.hh.ru). */
+async function parseHhSource(): Promise<BackendOrder[]> {
+  const queries = ['видеомонтажёр', 'монтаж видео', 'motion designer', 'видеомонтаж reels']
+  const out: BackendOrder[] = []
+  const seen = new Set<string>()
+  for (const q of queries) {
+    const url =
+      `https://api.hh.ru/vacancies?text=${encodeURIComponent(q)}` +
+      `&search_field=name&per_page=40&order_by=publication_time&period=14`
+    const raw = await fetchText(url, 12000)
+    if (!raw) continue
+    let json: { items?: Record<string, unknown>[] } | null = null
+    try {
+      json = JSON.parse(raw)
+    } catch {
+      json = null
+    }
+    if (!json?.items) continue
+    for (const v of json.items) {
+      const id = String((v as { id?: unknown }).id ?? '')
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      const title = String((v as { name?: unknown }).name ?? '')
+      const snippet = (v as { snippet?: { requirement?: string; responsibility?: string } }).snippet ?? {}
+      const desc = [snippet.responsibility, snippet.requirement]
+        .filter(Boolean)
+        .join(' ')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&[a-z]+;/gi, ' ')
+      let text = `${title}. ${desc}`.trim()
+      if (text.length < 16 || !isVideoText(text)) continue
+      const salary = (v as { salary?: { from?: number; to?: number; currency?: string } }).salary
+      if (salary && salary.currency === 'RUR' && (salary.from || salary.to)) {
+        text += `\nЗарплата: ${salary.from || salary.to} ₽`
+      }
+      const publishedAt = String((v as { published_at?: unknown }).published_at ?? '')
+      const minutesAgo = publishedAt
+        ? Math.max(1, Math.round((Date.now() - Date.parse(publishedAt)) / 60000))
+        : 600
+      const order = buildOrder(HH_SOURCE, {
+        text,
+        url: String((v as { alternate_url?: unknown }).alternate_url ?? 'https://hh.ru'),
+        postedMinutesAgo: minutesAgo,
+        uid: `hh-${id}`,
+      })
+      const employer = (v as { employer?: { name?: string } }).employer
+      if (employer?.name) order.customerName = employer.name
+      out.push(order)
+    }
+  }
+  return out
+}
+
 export async function parseAllOrders(): Promise<BackendOrder[]> {
   const now = Date.now()
   if (lastParsedOrders.length && now - lastParseAt < 20_000) return lastParsedOrders
@@ -893,37 +960,36 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
     ...RSS_SOURCES.map((source) => parseRssSource(source)),
     ...HTML_SOURCES.map((source) => parseFreelanceRuSource(source)),
     parseKworkSource(),
+    parseHhSource(),
   ])
   const all = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const errors = settled.filter((result) => result.status === 'rejected').length
-  // Не показываем заказы старше недели (7 дней): свежесть важнее объёма.
-  const MAX_AGE_MIN = 7 * 24 * 60
+  // Не показываем заказы старше 14 дней: держим баланс свежести и объёма ленты.
+  const MAX_AGE_MIN = 14 * 24 * 60
   let result = dedupeOrders(all)
     .filter((o) => o.postedMinutesAgo <= MAX_AGE_MIN)
     .sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo)
     .slice(0, 1000)
 
-  // Доп. слой: LLM анализ заказов — отсев мусора (резюме/реклама/портфолио) + рекомендованная цена.
-  // Включается флагом NEURO_FILTER. Каждый заказ оценивается один раз (кэш в neuro.ts),
-  // новые — пачкой с лимитом, чтобы беречь токены.
+  // Доп. слой: LLM-анализ заказов — отсев мусора (резюме/реклама/портфолио) + рекомендованная цена.
+  // ВАЖНО: не блокируем ответ сетевыми запросами к нейросети. Применяем только УЖЕ известные
+  // (закэшированные) вердикты мгновенно, а новые заказы оцениваем В ФОНЕ — для следующего обновления.
   if (NEURO_FILTER) {
-    try {
-      const verdicts = await analyzeOrdersAI(
-        result.map((o) => ({ id: o.id, title: o.title, description: o.description })),
-      )
-      if (verdicts.size) {
-        result = result.filter((o) => {
-          const v = verdicts.get(o.id)
-          if (!v) return true // ещё не оценён — оставляем
-          if (!v.job) return false // мусор — убираем
-          // Рекомендованная цена от ИИ → в marketFloor (используется в «рекомендовано»).
-          if (v.price > 0) o.marketFloor = Math.round(v.price / 100) * 100
-          return true
-        })
-      }
-    } catch {
-      // ошибка LLM — оставляем результат keyword-фильтра как есть
+    const verdicts = cachedOrderVerdicts(result.map((o) => o.id))
+    if (verdicts.size) {
+      result = result.filter((o) => {
+        const v = verdicts.get(o.id)
+        if (!v) return true // ещё не оценён — показываем (keyword-фильтр уже отсеял явный мусор)
+        if (!v.job) return false // ИИ пометил как мусор — убираем
+        if (v.price > 0) o.marketFloor = Math.round(v.price / 100) * 100
+        return true
+      })
     }
+    // Фоновая оценка новых заказов (не ждём результат — лента отдаётся сразу).
+    const fresh = result
+      .filter((o) => !verdicts.has(o.id))
+      .map((o) => ({ id: o.id, title: o.title, description: o.description }))
+    if (fresh.length) void analyzeOrdersAI(fresh).catch(() => {})
   }
 
   lastParsedOrders = result
@@ -934,7 +1000,7 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
   for (const order of lastParsedOrders) byEx[order.exchangeId] = (byEx[order.exchangeId] ?? 0) + 1
   const tg = Object.entries(byEx).filter(([id]) => id.startsWith('tg-')).reduce((s, [, n]) => s + n, 0)
   console.log(
-    `[orders] всего=${lastParsedOrders.length} | tg=${tg} kwork=${byEx['kwork'] ?? 0} fl=${byEx['fl'] ?? 0} freelance=${byEx['freelanceru'] ?? 0}` +
+    `[orders] всего=${lastParsedOrders.length} | tg=${tg} kwork=${byEx['kwork'] ?? 0} hh=${byEx['hh'] ?? 0} freelance=${byEx['freelanceru'] ?? 0}` +
       (errors ? ` | источников с ошибкой: ${errors}` : ''),
   )
 

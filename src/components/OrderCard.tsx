@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { type Order, analyzeMarketFloor, exchangeById, orderAgeMinutes, tierMeta } from '@/data/catalog'
+import { type Order, analyzeMarketFloor, exchangeById, orderAgeMinutes } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
 import { handleExternalClick } from '@/lib/openExternal'
+import { reportOrderScam } from '@/lib/api'
 import { shareToTelegram, haptic } from '@/lib/telegram'
-import { IconExternal, IconBolt, IconShare, IconEyeOff } from '@/components/icons'
+import { IconExternal, IconBolt, IconShare, IconEyeOff, IconShield, IconChevron, IconBookmark } from '@/components/icons'
 
 function timeAgo(min: number) {
   if (min < 60) return `${min} мин`
@@ -14,30 +15,61 @@ function timeAgo(min: number) {
 
 export default function OrderCard({ order, onRespond }: { order: Order; onRespond: (o: Order) => void }) {
   const ex = exchangeById(order.exchangeId)
-  const tier = tierMeta(order.tier)
   const discoveredOrders = useStore((s) => s.discoveredOrders)
   const dismissOrder = useStore((s) => s.dismissOrder)
+  const toggleSave = useStore((s) => s.toggleSave)
+  const saved = useStore((s) => s.savedOrderIds.includes(order.id))
   const responded = useStore((s) => s.sentResponses.some((r) => r.orderId === order.id))
   const [open, setOpen] = useState(false)
+  const [scam, setScam] = useState(!!order.scam)
+
+  const toggleScam = async () => {
+    haptic('light')
+    const next = !scam
+    setScam(next)
+    await reportOrderScam(order.id, !next)
+  }
 
   const priceAnalysis = analyzeMarketFloor(order, discoveredOrders ?? [])
-  const lowball = order.budget < priceAnalysis.suggested
+  const hasBudget = order.budget > 0
+  const lowball = hasBudget && order.budget < priceAnalysis.suggested
   const tags = order.tags.slice(0, 2)
 
   return (
     <article
-      className={`oc ${order.hot ? 'oc-hot' : ''}`}
-      style={{ ['--exc' as string]: ex.color, ['--tc' as string]: tier.color }}
+      className={`oc ${order.hot ? 'oc-hot' : ''} ${scam ? 'oc-scam' : ''}`}
+      style={{ ['--exc' as string]: ex.color }}
     >
       <div className="oc-row">
         <span className="oc-src">
           <span className="oc-dot" />
           {ex.name}
         </span>
+        {scam && <span className="oc-scam-tag">СКАМ</span>}
         <span className="oc-time">
           {timeAgo(orderAgeMinutes(order))}
           {order.hot && <span className="oc-hot-tag">HOT</span>}
         </span>
+        <button
+          className={`oc-save ${saved ? 'on' : ''}`}
+          onClick={() => {
+            haptic(saved ? 'light' : 'success')
+            toggleSave(order.id)
+          }}
+          title={saved ? 'Убрать из Сейвов' : 'Сохранить в Сейвы'}
+          aria-label={saved ? 'Убрать из Сейвов' : 'Сохранить в Сейвы'}
+          aria-pressed={saved}
+        >
+          <IconBookmark width={15} height={15} />
+        </button>
+        <button
+          className={`oc-hide oc-report ${scam ? 'on' : ''}`}
+          onClick={toggleScam}
+          title={scam ? 'Снять метку скама' : 'Пометить как скам (увидят все)'}
+          aria-label="Пометить как скам"
+        >
+          <IconShield width={15} height={15} />
+        </button>
         <button
           className="oc-hide"
           onClick={() => {
@@ -57,22 +89,44 @@ export default function OrderCard({ order, onRespond }: { order: Order; onRespon
       <p className={`oc-desc ${open ? 'open' : ''}`} onClick={() => setOpen((v) => !v)}>
         {order.description}
       </p>
+      <button
+        className={`oc-expand ${open ? 'open' : ''}`}
+        onClick={() => {
+          haptic('light')
+          setOpen((v) => !v)
+        }}
+        aria-expanded={open}
+        aria-label={open ? 'Свернуть описание' : 'Показать полностью'}
+      >
+        <span>{open ? 'Свернуть' : 'Подробнее'}</span>
+        <IconChevron width={14} height={14} />
+      </button>
 
-      <div className="oc-tags">
-        <span className="oc-tier">{tier.name}</span>
-        {tags.map((t) => (
-          <span key={t} className="oc-tag">
-            {t}
-          </span>
-        ))}
-      </div>
+      {tags.length > 0 && (
+        <div className="oc-tags">
+          {tags.map((t) => (
+            <span key={t} className="oc-tag">
+              {t}
+            </span>
+          ))}
+        </div>
+      )}
 
       <div className="oc-foot">
         <div className="oc-price">
-          <span className="oc-budget">{order.budget.toLocaleString('ru')} ₽</span>
-          <span className={`oc-floor ${lowball ? 'low' : ''}`}>
-            {lowball ? 'ниже рынка' : `рек. ${priceAnalysis.suggested.toLocaleString('ru')} ₽`}
-          </span>
+          {hasBudget ? (
+            <>
+              <span className="oc-budget">{order.budget.toLocaleString('ru')} ₽</span>
+              <span className={`oc-floor ${lowball ? 'low' : ''}`}>
+                {lowball ? 'ниже рынка' : `рек. ${priceAnalysis.suggested.toLocaleString('ru')} ₽`}
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="oc-budget oc-budget-deal">по договорённости</span>
+              <span className="oc-floor">рек. {priceAnalysis.suggested.toLocaleString('ru')} ₽</span>
+            </>
+          )}
         </div>
         <div className="oc-actions">
           <a
@@ -100,10 +154,12 @@ export default function OrderCard({ order, onRespond }: { order: Order; onRespon
           <button
             className={`oc-respond ${responded ? 'done' : ''}`}
             onClick={() => onRespond(order)}
-            disabled={responded}
           >
             {responded ? (
-              'Отправлен'
+              <>
+                <IconBolt width={14} height={14} />
+                Открыть
+              </>
             ) : (
               <>
                 <IconBolt width={14} height={14} />

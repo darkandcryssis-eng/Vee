@@ -10,6 +10,7 @@ import SavedScreen from '@/screens/Saved'
 import AnalyticsScreen from '@/screens/Analytics'
 import ArenaScreen from '@/screens/Arena'
 import MarketScreen from '@/screens/Market'
+import BloggersScreen from '@/screens/Bloggers'
 import NeuroScreen from '@/screens/Neuro'
 import ProfileScreen from '@/screens/Profile'
 import AdminScreen from '@/screens/Admin'
@@ -17,12 +18,14 @@ import Lock from '@/screens/Lock'
 import Paywall from '@/screens/Paywall'
 import Tutorial from '@/screens/Tutorial'
 import ResponseModal from '@/components/ResponseModal'
+import EditionsBackground from '@/components/EditionsBackground'
 import { parseLiveOrders } from '@/lib/liveBackend'
 import { authInit, type SecurityState, type SubscriptionState } from '@/lib/api'
 import { initTelegramUi, setBackButton } from '@/lib/telegram'
 import { screenTransition } from '@/lib/motion'
 import './styles/chrome.css'
 import './styles/app.css'
+import './styles/renaissance.css'
 import './styles/screens.css'
 import './styles/lock.css'
 import './styles/mobile.css'
@@ -72,7 +75,9 @@ export default function App() {
   const connectTelegram = useStore((s) => s.connectTelegram)
   const accentColor = useStore((s) => s.accentColor)
   const appOpacity = useStore((s) => s.appOpacity)
+  const theme = useStore((s) => s.theme)
   const [respondOrder, setRespondOrder] = useState<Order | null>(null)
+  const [skipPaywall, setSkipPaywall] = useState(false)
 
   const [stage, setStage] = useState<AuthStage>('init')
   const [security, setSecurity] = useState<SecurityState | null>(null)
@@ -123,6 +128,14 @@ export default function App() {
 
   useEffect(() => {
     initTelegramUi()
+    // Dev/QA: открыть KantHUB с ?tutorial — сбрасывает «обучение пройдено» и снова
+    // показывает экран обучения. Прод не затрагивается без параметра.
+    try {
+      const params = new URLSearchParams(window.location.search)
+      if (params.has('tutorial')) setTutorialSeen(false)
+    } catch {
+      /* нет window.location — игнорируем */
+    }
     void runAuth()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -209,15 +222,18 @@ export default function App() {
   }, [stage, onboarded, setDiscoveredOrders, setOrdersSyncState, subscription])
   const Background = (
     <div className="app-bg-static" aria-hidden="true">
+      <EditionsBackground accent={accentColor} />
+      <div className="app-ren-ambient" />
       <div className="app-bg-glow" />
-      <div className="app-bg-grid" />
+      <div className="app-vignette" />
+      <div className="app-grain" />
     </div>
   )
 
   // ---- Экран загрузки / ошибки авторизации ----
   if (stage === 'init') {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
         <div className="app-boot">
           <div className="app-boot-logo">K</div>
@@ -230,7 +246,7 @@ export default function App() {
 
   if (stage === 'error') {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
         <div className="app-boot">
           <div className="app-boot-logo">K</div>
@@ -247,7 +263,7 @@ export default function App() {
   // ---- Второй фактор: установка/проверка PIN ----
   if ((stage === 'setup' || stage === 'verify') && security) {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
         <Lock mode={stage === 'setup' ? 'setup' : 'verify'} security={security} onUnlocked={onUnlocked} />
         <Toast />
@@ -258,7 +274,7 @@ export default function App() {
   // ---- Онбординг ----
   if (!onboarded) {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
         <Onboarding />
         <Toast />
@@ -266,12 +282,19 @@ export default function App() {
     )
   }
 
-  // ---- Пейволл: нет активной подписки ----
-  if (subscription?.required && !subscription.active) {
+  // ---- Пейволл: нет активной подписки. Владельцу показываем всегда (для проверки), но даём пройти. ----
+  const showPaywall =
+    subscription?.required && ((!subscription.active && !skipPaywall) || (subscription.owner && !skipPaywall))
+  if (showPaywall && subscription) {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
-        <Paywall subscription={subscription} onActivated={(next) => setSubscription(next)} />
+        <Paywall
+          subscription={subscription}
+          owner={subscription.owner}
+          onSkip={() => setSkipPaywall(true)}
+          onActivated={(next) => setSubscription(next)}
+        />
         <Toast />
       </div>
     )
@@ -280,7 +303,7 @@ export default function App() {
   // ---- Стартовое обучение после получения доступа (один раз) ----
   if (!tutorialSeen) {
     return (
-      <div className="app" style={themeStyle}>
+      <div className={`app theme-${theme}`} style={themeStyle}>
         {Background}
         <Tutorial subscription={subscription} onDone={() => setTutorialSeen(true)} />
         <Toast />
@@ -290,7 +313,7 @@ export default function App() {
 
   // ---- Основное приложение ----
   return (
-    <div className="app" style={themeStyle}>
+    <div className={`app theme-${theme}`} style={themeStyle}>
       {Background}
       <TitleBar isAdmin={isAdmin} />
       <main className="app-body">
@@ -305,6 +328,7 @@ export default function App() {
             {screen === 'orders' && <OrdersScreen onRespond={setRespondOrder} />}
             {screen === 'saved' && <SavedScreen onRespond={setRespondOrder} />}
             {screen === 'market' && <MarketScreen />}
+            {screen === 'bloggers' && <BloggersScreen />}
             {screen === 'neuro' && <NeuroScreen />}
             {screen === 'analytics' && <AnalyticsScreen />}
             {screen === 'arena' && <ArenaScreen />}

@@ -3,9 +3,8 @@ import { motion } from 'framer-motion'
 import { ACHIEVEMENTS, levelFromScore, scoreFrom } from '@/data/templates'
 import { useStore } from '@/store/useStore'
 import { arenaOverview, arenaComplete, type ArenaEntry } from '@/lib/api'
-import { IconFire, IconCheck, IconBolt, IconClock } from '@/components/icons'
+import { IconCheck, IconClock } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
-import { staggerContainer, staggerItem } from '@/lib/motion'
 
 export default function ArenaScreen() {
   const streak = useStore((s) => s.streak)
@@ -258,45 +257,6 @@ export default function ArenaScreen() {
               Между отметками — короткая пауза, плюс дневной лимит. Один заказ засчитывается один раз.
             </span>
           </div>
-
-          <motion.div className="mini-stats" variants={staggerContainer} initial="initial" animate="animate">
-            <motion.div className="mini-stat" variants={staggerItem}>
-              <IconFire width={20} height={20} style={{ color: 'var(--amber)' }} />
-              <b>{streak}</b>
-              <span>стрик дней</span>
-            </motion.div>
-            <motion.div className="mini-stat" variants={staggerItem}>
-              <IconBolt width={20} height={20} style={{ color: 'var(--accent)' }} />
-              <b>{completedOrders}</b>
-              <span>заказов</span>
-            </motion.div>
-          </motion.div>
-
-          <div className="ach-card">
-            <div className="ach-head">
-              <h3>Достижения</h3>
-              <div className="ach-head-right">
-                <span>
-                  {unlocked.length}/{ACHIEVEMENTS.length}
-                </span>
-                <button className="ach-toggle" onClick={() => setShowAllAchievements((value) => !value)}>
-                  {showAllAchievements ? 'Свернуть до 10' : 'Показать все'}
-                </button>
-              </div>
-            </div>
-            <div className="ach-grid">
-              {visibleAchievements.map((a) => {
-                const got = unlocked.includes(a.id)
-                return (
-                  <div key={a.id} className={`ach ${got ? 'got' : ''}`} title={a.description}>
-                    <span className="ach-emoji">{a.emoji}</span>
-                    <span className="ach-title">{a.title}</span>
-                    <span className="ach-xp">+{a.xp}</span>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
         </div>
 
         <div className="arena-col">
@@ -332,6 +292,33 @@ export default function ArenaScreen() {
               </p>
             )}
           </div>
+        </div>
+      </div>
+
+      <div className="ach-card arena-ach">
+        <div className="ach-head">
+          <h3>Достижения</h3>
+          <div className="ach-head-right">
+            <span>
+              {unlocked.length}/{ACHIEVEMENTS.length}
+            </span>
+            <button className="ach-toggle" onClick={() => setShowAllAchievements((value) => !value)}>
+              {showAllAchievements ? 'Свернуть до 10' : 'Показать все'}
+            </button>
+          </div>
+        </div>
+        <div className="ach-grid">
+          {visibleAchievements.map((a) => {
+            const got = unlocked.includes(a.id)
+            return (
+              <div key={a.id} className={`ach ${got ? 'got' : ''}`}>
+                <span className="ach-emoji">{a.emoji}</span>
+                <span className="ach-title">{a.title}</span>
+                <span className="ach-xp">+{a.xp}</span>
+                <span className="ach-tip">{a.description}</span>
+              </div>
+            )
+          })}
         </div>
       </div>
     </div>

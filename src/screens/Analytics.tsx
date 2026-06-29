@@ -47,10 +47,12 @@ export default function AnalyticsScreen() {
   return (
     <div className="screen analytics-screen">
       <div className="analytics-head glow-bg">
-        <p className="kicker">KANT HUB · АНАЛИТИКА</p>
-        <h1 className="display-title">
-          Активность<em>отклики и источники</em>
-        </h1>
+        <div>
+          <p className="kicker">KANT HUB · АНАЛИТИКА</p>
+          <h1 className="display-title">
+            Активность<em>отклики и источники</em>
+          </h1>
+        </div>
       </div>
 
       <motion.div className="analytics-grid" variants={staggerContainer} initial="initial" animate="animate">

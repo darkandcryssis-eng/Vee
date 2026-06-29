@@ -10,7 +10,7 @@ import {
   levelFromXp,
 } from '@/data/templates'
 
-export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'neuro' | 'profile' | 'admin'
+export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'bloggers' | 'neuro' | 'profile' | 'admin'
 export type SavedOrderStatus = 'saved' | 'review' | 'responded' | 'waiting' | 'won' | 'archived'
 
 /** Сообщение в истории «Нейро» (хранится локально у пользователя). */
@@ -18,6 +18,12 @@ export interface NeuroMsg {
   role: 'user' | 'assistant'
   content: string
   hidden?: boolean
+  /** Карточки заказов из живой ленты (когда Нейро находит заказы по запросу). */
+  orders?: Order[]
+  /** Контекстные подсказки-продолжения (Нейро-чат). */
+  followups?: string[]
+  /** Оценка ответа пользователем. */
+  feedback?: 'up' | 'down'
 }
 
 /** Отдельный чат-сессия с «Нейро» (заказчик или помощник). */
@@ -35,6 +41,13 @@ export interface FeedFilters {
   tierFilter: 'all' | SkillTier
   sort: 'match' | 'new' | 'budget'
   safeOnly: boolean
+  /** Направление сортировки по бюджету: false — дорогие сверху, true — дешёвые сверху. */
+  budgetAsc: boolean
+  /** Выбранные ниши (пусто — все). */
+  niches: string[]
+  /** Диапазон бюджета, ₽ (0 — не задано). */
+  budgetMin: number
+  budgetMax: number
 }
 
 const DEFAULT_FEED_FILTERS: FeedFilters = {
@@ -43,6 +56,10 @@ const DEFAULT_FEED_FILTERS: FeedFilters = {
   tierFilter: 'all',
   sort: 'match',
   safeOnly: false,
+  budgetAsc: false,
+  niches: [],
+  budgetMin: 0,
+  budgetMax: 0,
 }
 
 export interface UserProfile {
@@ -116,11 +133,16 @@ interface KantState {
   disabledSources: string[]
   pushEnabled: boolean
   responseTemplates: ResponseTemplate[]
+  /** Личный шаблон отклика пользователя (пусто — используется дефолт). */
+  myTemplate: string
+  /** Ссылка на портфолио — подставляется в отклик. */
+  portfolioUrl: string
 
   // appearance
   accentColor: string
   appOpacity: number
   bgSpeed: number
+  theme: 'dark' | 'light'
 
   // neuro
   neuroChats: NeuroChat[]
@@ -150,9 +172,13 @@ interface KantState {
   restoreDismissed: () => void
   setPushEnabled: (enabled: boolean) => void
   updateResponseTemplate: (id: string, patch: Partial<Omit<ResponseTemplate, 'id'>>) => void
+  setMyTemplate: (body: string) => void
+  setPortfolioUrl: (url: string) => void
   setAccentColor: (color: string) => void
   setAppOpacity: (opacity: number) => void
   setBgSpeed: (speed: number) => void
+  setTheme: (theme: 'dark' | 'light') => void
+  toggleTheme: () => void
   createNeuroChat: (mode: 'client' | 'chat') => string
   setActiveChat: (id: string | null) => void
   setChatMessages: (chatId: string, messages: NeuroMsg[]) => void
@@ -167,6 +193,7 @@ interface KantState {
   markCompleted: (orderId: string, delta: 1 | -1) => void
   unlock: (id: string) => void
   clearToast: () => void
+  notify: (text: string, kind?: 'xp' | 'achievement' | 'warn' | 'ban') => void
   resetAll: () => void
 }
 
@@ -218,9 +245,12 @@ export const useStore = create<KantState>()(
       disabledSources: [],
       pushEnabled: true,
       responseTemplates: RESPONSE_TEMPLATES,
-      accentColor: '#3b82f6',
+      myTemplate: '',
+      portfolioUrl: '',
+      accentColor: '#d3ab57',
       appOpacity: 1,
       bgSpeed: 0.3,
+      theme: 'dark',
 
       neuroChats: [],
       activeChatId: null,
@@ -418,6 +448,8 @@ export const useStore = create<KantState>()(
       setAccentColor: (accentColor) => set({ accentColor }),
       setAppOpacity: (appOpacity) => set({ appOpacity: Math.min(1, Math.max(0, appOpacity)) }),
       setBgSpeed: (bgSpeed) => set({ bgSpeed: Math.min(2, Math.max(0, bgSpeed)) }),
+      setTheme: (theme) => set({ theme }),
+      toggleTheme: () => set((s) => ({ theme: s.theme === 'dark' ? 'light' : 'dark' })),
       createNeuroChat: (mode) => {
         const id = `chat-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
         const chat: NeuroChat = {
@@ -468,6 +500,9 @@ export const useStore = create<KantState>()(
             template.id === id ? { ...template, ...patch } : template,
           ),
         })),
+
+      setMyTemplate: (body) => set({ myTemplate: body.slice(0, 1200) }),
+      setPortfolioUrl: (url) => set({ portfolioUrl: url.trim().slice(0, 300) }),
 
       addXp: (amount, reason) => {
         const before = levelFromXp(get().xp).level
@@ -547,6 +582,7 @@ export const useStore = create<KantState>()(
       },
 
       clearToast: () => set({ toast: null }),
+      notify: (text, kind = 'xp') => set({ toast: { id: ++toastSeq, text, kind } }),
 
       resetAll: () =>
         set({
@@ -588,9 +624,12 @@ export const useStore = create<KantState>()(
           disabledSources: [],
           pushEnabled: true,
           responseTemplates: RESPONSE_TEMPLATES,
-          accentColor: '#3b82f6',
+          myTemplate: '',
+          portfolioUrl: '',
+          accentColor: '#d3ab57',
           appOpacity: 1,
           bgSpeed: 0.3,
+          theme: 'dark',
           neuroChats: [],
           activeChatId: null,
           tutorialSeen: false,
@@ -600,7 +639,7 @@ export const useStore = create<KantState>()(
     }),
     {
       name: 'kanthub-store',
-      version: 8,
+      version: 11,
       migrate: (persisted) => {
         const state = persisted as Partial<KantState>
         const launchLog = state.launchLog && typeof state.launchLog === 'object' ? state.launchLog : {}
@@ -618,19 +657,19 @@ export const useStore = create<KantState>()(
         const profile = state.profile ? { ...state.profile, tier: mapTier(state.profile.tier as string) } : state.profile
         const ff = state.feedFilters
         const feedFilters = ff
-          ? { ...ff, tierFilter: ff.tierFilter === 'all' ? 'all' : mapTier(ff.tierFilter as string) }
+          ? { ...ff, tierFilter: ff.tierFilter === 'all' ? 'all' : mapTier(ff.tierFilter as string), niches: Array.isArray(ff.niches) ? ff.niches : [], budgetAsc: ff.budgetAsc ?? false, budgetMin: ff.budgetMin ?? 0, budgetMax: ff.budgetMax ?? 0 }
           : ff
         // Старые заказы в ленте могли иметь несуществующие уровни — нормализуем.
         const discoveredOrders = Array.isArray(state.discoveredOrders)
           ? state.discoveredOrders.map((o) => ({ ...o, tier: mapTier((o as Order).tier as string) }))
           : state.discoveredOrders
         void discoveredOrders
-        // Миграция акцента: старые дефолтные фиолетовые → новый синий (#3B82F6 по дизайн-скиллам).
+        // Миграция акцента: старые дефолтные (фиолет/синий/роза) → золото ренессанс-издания.
         // Если пользователь выбрал свой цвет — он сохраняется.
-        const legacyAccents = ['#7c4dff', '#8b5cf6']
+        const legacyAccents = ['#7c4dff', '#8b5cf6', '#3b82f6', '#ba6a87', '#d68aa6']
         const accentColor = legacyAccents.includes((state.accentColor ?? '').toLowerCase())
-          ? '#3b82f6'
-          : state.accentColor ?? '#3b82f6'
+          ? '#d3ab57'
+          : state.accentColor ?? '#d3ab57'
         return {
           ...state,
           banned: false,
@@ -642,6 +681,9 @@ export const useStore = create<KantState>()(
           profile,
           feedFilters,
           accentColor,
+          // v9: сбрасываем залипший фильтр языка — у части пользователей он застрял на EN
+          // и показывал почти пустую ленту (русских заказов большинство).
+          languageFilter: 'all',
           // v7: чистим кэш ленты разово — чтобы ранее отфильтрованный мусор (резюме/реклама) исчез сразу.
           discoveredOrders: [],
           ordersSyncStatus: state.ordersSyncStatus ?? 'idle',

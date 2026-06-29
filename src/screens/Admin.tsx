@@ -1,6 +1,17 @@
-import { useEffect, useState } from 'react'
-import { adminOverview, adminBroadcast, adminGrant, adminRevoke, type AdminOverview } from '@/lib/api'
-import { IconUsers, IconBolt, IconShield, IconRefresh } from '@/components/icons'
+import { useEffect, useRef, useState } from 'react'
+import {
+  adminOverview,
+  adminBroadcast,
+  adminGrant,
+  adminRevoke,
+  adminDeleteUser,
+  fetchSupport,
+  replySupport,
+  markSupportRead,
+  type AdminOverview,
+  type SupportConversation,
+} from '@/lib/api'
+import { IconUsers, IconBolt, IconShield, IconRefresh, IconTrash } from '@/components/icons'
 
 function timeAgo(ts: number) {
   if (!ts) return '—'
@@ -26,6 +37,53 @@ export default function AdminScreen() {
   const [grantDays, setGrantDays] = useState('30')
   const [grantTier, setGrantTier] = useState<'base' | 'pro'>('base')
   const [grantResult, setGrantResult] = useState('')
+
+  // ---- Чат поддержки ----
+  const [convos, setConvos] = useState<SupportConversation[]>([])
+  const [activeChat, setActiveChat] = useState<number | null>(null)
+  const [reply, setReply] = useState('')
+  const [replying, setReplying] = useState(false)
+  const chatBodyRef = useRef<HTMLDivElement>(null)
+
+  const loadSupport = async () => {
+    const list = await fetchSupport()
+    setConvos(list)
+  }
+
+  useEffect(() => {
+    void loadSupport()
+    const id = window.setInterval(() => void loadSupport(), 15000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const active = convos.find((c) => c.telegramId === activeChat) ?? null
+
+  useEffect(() => {
+    chatBodyRef.current?.scrollTo({ top: chatBodyRef.current.scrollHeight })
+  }, [active?.messages.length, activeChat])
+
+  const openConvo = async (telegramId: number) => {
+    setActiveChat(telegramId)
+    setReply('')
+    if (convos.find((c) => c.telegramId === telegramId)?.unread) {
+      await markSupportRead(telegramId)
+      void loadSupport()
+    }
+  }
+
+  const sendReply = async () => {
+    const text = reply.trim()
+    if (!text || activeChat == null || replying) return
+    setReplying(true)
+    const res = await replySupport(activeChat, text)
+    setReplying(false)
+    if (res.ok) {
+      setReply('')
+      await loadSupport()
+    }
+  }
+
+  const totalUnread = convos.reduce((s, c) => s + c.unread, 0)
 
   const load = async () => {
     setLoading(true)
@@ -81,6 +139,26 @@ export default function AdminScreen() {
     const res = await adminRevoke(identifier)
     setGrantResult(res.ok ? `Подписка отозвана` : res.error === 'user_not_found' ? 'Пользователь не найден' : 'Ошибка')
     if (res.ok) void load()
+  }
+
+  const removeUser = async () => {
+    const identifier = grantId.trim()
+    if (!identifier) {
+      setGrantResult('Укажи @username или ID для удаления')
+      return
+    }
+    if (!window.confirm(`Удалить пользователя ${identifier} из бота? Все его данные сотрутся, при следующем входе он будет считаться новым.`)) {
+      return
+    }
+    const res = await adminDeleteUser(identifier)
+    if (res.ok) {
+      const who = res.username ? `@${res.username}` : res.telegramId
+      setGrantResult(`Пользователь ${who} удалён. При следующем входе — как новый.`)
+      setGrantId('')
+      void load()
+    } else {
+      setGrantResult(res.error === 'user_not_found' ? 'Пользователь не найден' : 'Ошибка удаления')
+    }
   }
 
   return (
@@ -180,6 +258,10 @@ export default function AdminScreen() {
               Отозвать
             </button>
           </div>
+          <button className="btn-ghost admin-delete-btn" onClick={removeUser}>
+            <IconTrash width={15} height={15} />
+            Удалить пользователя из бота
+          </button>
           {grantResult && <p className="admin-result">{grantResult}</p>}
         </section>
 
@@ -198,6 +280,72 @@ export default function AdminScreen() {
         </section>
 
         <section className="admin-card admin-card-wide">
+          <h3>
+            Поддержка
+            {totalUnread > 0 && <span className="admin-support-unread">{totalUnread}</span>}
+          </h3>
+          {convos.length === 0 ? (
+            <p className="admin-muted">Обращений пока нет.</p>
+          ) : (
+            <div className="admin-support">
+              <div className="admin-support-list">
+                {convos.map((c) => (
+                  <button
+                    key={c.telegramId}
+                    className={`admin-support-item ${c.telegramId === activeChat ? 'active' : ''} ${c.unread ? 'unread' : ''}`}
+                    onClick={() => void openConvo(c.telegramId)}
+                  >
+                    <div className="admin-support-item-head">
+                      <b>{c.firstName || c.username || c.telegramId}</b>
+                      <span>{timeAgo(c.lastAt)}</span>
+                    </div>
+                    <p className="admin-support-item-last">
+                      {c.lastFrom === 'admin' ? 'Вы: ' : ''}
+                      {c.lastText}
+                    </p>
+                    {c.unread > 0 && <span className="admin-support-dot">{c.unread}</span>}
+                  </button>
+                ))}
+              </div>
+              <div className="admin-support-chat">
+                {active ? (
+                  <>
+                    <div className="admin-support-chat-head">
+                      <b>{active.firstName || active.username || active.telegramId}</b>
+                      <span>{active.username ? `@${active.username}` : `ID ${active.telegramId}`}</span>
+                    </div>
+                    <div className="admin-support-body" ref={chatBodyRef}>
+                      {active.messages.map((m) => (
+                        <div key={m.id} className={`admin-support-msg ${m.from}`}>
+                          {m.text}
+                          <span className="admin-support-msg-time">{timeAgo(m.at)}</span>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="admin-support-reply">
+                      <textarea
+                        placeholder="Ответ пользователю…"
+                        value={reply}
+                        onChange={(e) => setReply(e.target.value)}
+                        rows={2}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void sendReply()
+                        }}
+                      />
+                      <button className="btn-primary" onClick={sendReply} disabled={replying || !reply.trim()}>
+                        {replying ? '…' : 'Ответить'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="admin-muted admin-support-empty">Выбери диалог слева, чтобы ответить.</p>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="admin-card admin-card-wide">
           <h3>Последние пользователи</h3>
           <div className="admin-users">
             {data?.recentUsers.map((u) => (
@@ -211,8 +359,16 @@ export default function AdminScreen() {
                   <b>{u.firstName || u.username || u.telegramId}</b>
                   <span>{u.username ? `@${u.username}` : u.telegramId}</span>
                 </div>
-                <span className={`admin-badge ${u.subscribed ? 'on' : ''}`}>
-                  {u.subscribed ? 'подписка' : 'нет'}
+                <span className={`admin-badge ${u.subscribed ? 'on' : ''} ${u.tier === 'pro' || u.tier === 'owner' ? 'pro' : ''}`}>
+                  {u.tier === 'owner'
+                    ? 'владелец'
+                    : !u.subscribed
+                      ? 'нет'
+                      : u.trial
+                        ? 'free'
+                        : u.tier === 'pro'
+                          ? 'PRO'
+                          : 'базовая'}
                 </span>
                 <span className="admin-user-time">{timeAgo(u.lastLoginAt)}</span>
               </button>

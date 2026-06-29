@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
-import { type Order, analyzeMarketFloor, exchangeById, tierMeta } from '@/data/catalog'
+import { type Order, analyzeMarketFloor, exchangeById } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
+import Portal from '@/components/Portal'
 import { IconBolt, IconShield, IconSparkle, IconExternal } from '@/components/icons'
 import { handleExternalClick, openExternal } from '@/lib/openExternal'
 import { neuroRespond, neuroAnalyzeOrder, type OrderRisk } from '@/lib/api'
@@ -10,7 +11,6 @@ function fillTemplate(body: string, vars: Record<string, string | number>) {
   return body.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
 }
 
-/** Правильное склонение слова «год» по числу лет. */
 function yearsWord(n: number) {
   const mod10 = n % 10
   const mod100 = n % 100
@@ -18,6 +18,18 @@ function yearsWord(n: number) {
   if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'года'
   return 'лет'
 }
+
+const DEFAULT_TEMPLATE =
+  'Здравствуйте! Видел заказ «{title}». Готов взяться — опыт {years} {yearsWord} в видеомонтаже. ' +
+  'Предлагаю {price} ₽ и сделаю в срок, примеры работ покажу по запросу. Когда удобно обсудить детали?'
+
+const STYLE_OPTIONS: { id: string; label: string }[] = [
+  { id: 'friendly', label: 'Дружелюбный' },
+  { id: 'formal', label: 'Официальный' },
+  { id: 'cute', label: 'Мягкий' },
+  { id: 'confident', label: 'Уверенный' },
+  { id: 'short', label: 'Кратко' },
+]
 
 /** Ищет прямой контакт заказчика: t.me-ссылку или @username в тексте (не канал-источник, не бот). */
 function extractCustomerContact(text: string, excludeSlug?: string): { username: string; url: string } | null {
@@ -27,7 +39,7 @@ function extractCustomerContact(text: string, excludeSlug?: string): { username:
     const low = u.toLowerCase()
     return !low || low === exclude || low.endsWith('bot') || SERVICE.has(low)
   }
-  // 1) Явные ссылки t.me/username (приватные ссылки t.me/+… и /joinchat пропускаем).
+  // 1) Явные ссылки t.me/username рядом с контактным словом или просто в тексте.
   const links = [...text.matchAll(/t\.me\/(\+?[a-zA-Z0-9_]{4,32})/g)].map((m) => m[1])
   for (const u of links) {
     if (u.startsWith('+')) continue
@@ -44,56 +56,63 @@ function extractCustomerContact(text: string, excludeSlug?: string): { username:
   return found ? { username: found, url: `https://t.me/${found}` } : null
 }
 
-export default function ResponseModal({ order, onClose, canNeuro = false, proUrl = '' }: { order: Order; onClose: () => void; canNeuro?: boolean; proUrl?: string }) {
+export default function ResponseModal({
+  order,
+  onClose,
+  canNeuro = false,
+  proUrl = '',
+}: {
+  order: Order
+  onClose: () => void
+  canNeuro?: boolean
+  proUrl?: string
+}) {
   const profile = useStore((s) => s.profile)
   const sendResponse = useStore((s) => s.sendResponse)
   const discoveredOrders = useStore((s) => s.discoveredOrders)
-  const responseTemplates = useStore((s) => s.responseTemplates)
+  const myTemplate = useStore((s) => s.myTemplate)
+  const setMyTemplate = useStore((s) => s.setMyTemplate)
+  const portfolioUrl = useStore((s) => s.portfolioUrl)
+  const setPortfolioUrl = useStore((s) => s.setPortfolioUrl)
+  const [style, setStyle] = useState('friendly')
 
   const ex = exchangeById(order.exchangeId)
-  const orderTier = tierMeta(order.tier)
   const isTelegramSource = ex.type === 'telegram'
   const contact = useMemo(
     () => (isTelegramSource ? extractCustomerContact(`${order.title}\n${order.description}`, ex.parserSlug) : null),
     [isTelegramSource, order.title, order.description, ex.parserSlug],
   )
 
-  const priceAnalysis = useMemo(
-    () => analyzeMarketFloor(order, discoveredOrders ?? []),
-    [order, discoveredOrders],
-  )
-  const recommendedPrice = Math.round(Math.max(priceAnalysis.suggested, order.marketFloor ?? 0, order.budget * 0.75) / 100) * 100
+  const hasBudget = order.budget > 0
+  const priceAnalysis = useMemo(() => analyzeMarketFloor(order, discoveredOrders ?? []), [order, discoveredOrders])
+  const recommendedPrice = Math.round(Math.max(priceAnalysis.suggested, order.marketFloor ?? 0) / 100) * 100
+  const [price, setPrice] = useState<number>(hasBudget ? order.budget : recommendedPrice)
 
-  const [templateId, setTemplateId] = useState(responseTemplates[0]?.id ?? 't1')
-  const [price, setPrice] = useState<number>(Math.max(order.budget, recommendedPrice))
-  const [draftTitle, setDraftTitle] = useState(order.title)
-  const [draftDeadline, setDraftDeadline] = useState(order.deadlineDays)
-  const [draftNiche, setDraftNiche] = useState(order.niche)
-
-  const tierName = useMemo(() => tierMeta(profile.tier).name, [profile.tier])
   const vars = {
-    title: draftTitle,
+    title: order.title,
     years: profile.years,
     yearsWord: yearsWord(profile.years),
-    tier: tierName,
     price,
-    deadline: draftDeadline,
-    niche: draftNiche,
+    niche: order.niche,
   }
-  const renderTemplate = (id = templateId, nextVars = vars) => {
-    const nextTemplate = responseTemplates.find((t) => t.id === id) ?? responseTemplates[0]
-    return fillTemplate(nextTemplate?.body ?? '', nextVars)
-  }
-  const [text, setText] = useState(() => renderTemplate())
-
-  const applyTemplate = (id: string) => {
-    setTemplateId(id)
-    setText(renderTemplate(id))
-  }
+  const buildText = (tpl: string) => fillTemplate(tpl || DEFAULT_TEMPLATE, vars)
+  const [text, setText] = useState(() => buildText(myTemplate))
+  const [savedTip, setSavedTip] = useState('')
 
   const onPriceChange = (val: number) => {
     setPrice(val)
     setText((prev) => prev.replace(/\d[\d\s]*\s*₽/g, `${val} ₽`))
+  }
+
+  const saveTemplate = () => {
+    haptic('light')
+    setMyTemplate(text)
+    setSavedTip('Шаблон сохранён')
+    window.setTimeout(() => setSavedTip(''), 1800)
+  }
+  const insertTemplate = () => {
+    haptic('light')
+    setText(buildText(myTemplate))
   }
 
   // ---- PRO: AI-отклик и разбор заказа ----
@@ -108,8 +127,9 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
     setAiError('')
     setAiBusy(true)
     const res = await neuroRespond(
-      { title: order.title, description: order.description, budget: order.budget, niche: order.niche, recommended: recommendedPrice },
+      { title: order.title, description: order.description, budget: order.budget, niche: order.niche, recommended: recommendedPrice, language: order.language },
       { years: profile.years, tier: profile.tier, name: profile.name },
+      style,
     )
     setAiBusy(false)
     if (res.ok && res.text) {
@@ -138,226 +158,175 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
     else setAiError(res.error === 'pro_required' ? 'Доступно в KantHUB PRO.' : 'Не удалось проверить заказ.')
   }
 
-  const isInvalidPrice = price <= 0
-  const isBelowRecommendation = !isInvalidPrice && price < recommendedPrice
-
   const submit = async () => {
     const ok = sendResponse(
-      { orderId: order.id, orderTitle: draftTitle, sourceId: order.exchangeId, sourceName: ex.name, price, templateId },
+      { orderId: order.id, orderTitle: order.title, sourceId: order.exchangeId, sourceName: ex.name, price, templateId: 'custom' },
       recommendedPrice,
       !!order.hot,
     )
-    if (!ok) return // стор покажет тост-предупреждение, модалка остаётся
-    // Текст всегда копируем в буфер — его нужно вставить в чат/форму отклика.
+    if (!ok) return
+    const portfolio = portfolioUrl.trim()
+    const fullText = portfolio ? `${text}\n\nПортфолио: ${portfolio}` : text
     try {
-      await navigator.clipboard.writeText(text)
+      await navigator.clipboard.writeText(fullText)
     } catch {
       // буфер недоступен — всё равно открываем цель
     }
-    // Если в заказе есть контакт заказчика (@username / t.me-ссылка) — открываем ЧАТ с ним напрямую.
-    // Иначе открываем сам пост/страницу заказа.
     openExternal(contact?.url || order.url)
     onClose()
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()}>
+    <Portal>
+      <div className="modal-overlay" onClick={onClose}>
+      <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
             <p className="kicker">ОТКЛИК · {ex.name}</p>
             <h2 className="modal-title">{order.title}</h2>
           </div>
-          <button className="modal-x" onClick={onClose}>
+          <button className="modal-x" onClick={onClose} aria-label="Закрыть">
             ✕
           </button>
         </div>
 
-        <div className="modal-grid">
-          <div className="modal-left">
-            <div className="ai-panel">
-              {canNeuro ? (
-                <>
-                  <div className="ai-panel-actions">
-                    <button className="ai-btn" onClick={genResponse} disabled={aiBusy || riskBusy}>
-                      <IconSparkle width={15} height={15} />
-                      {aiBusy ? 'Генерирую…' : 'AI-отклик'}
-                    </button>
-                    <button className="ai-btn ghost" onClick={runRisk} disabled={aiBusy || riskBusy}>
-                      <IconShield width={15} height={15} />
-                      {riskBusy ? 'Проверяю…' : 'Разбор заказа'}
-                    </button>
+        <div className="modal-col">
+          {/* PRO: AI-отклик и разбор */}
+          <div className="ai-panel">
+            {canNeuro ? (
+              <>
+                <div className="resp-style-row">
+                  <span className="resp-style-label">Стиль{order.language === 'en' ? ' · EN' : ''}</span>
+                  <div className="resp-style-chips">
+                    {STYLE_OPTIONS.map((s) => (
+                      <button
+                        key={s.id}
+                        className={`resp-style-chip ${style === s.id ? 'on' : ''}`}
+                        onClick={() => setStyle(s.id)}
+                        type="button"
+                      >
+                        {s.label}
+                      </button>
+                    ))}
                   </div>
-                  {aiError && <div className="ai-panel-err">{aiError}</div>}
-                  {risk && (
-                    <div className={`risk-card risk-${risk.level}`}>
-                      <div className="risk-head">
-                        <span className="risk-badge">
-                          {risk.level === 'high' ? 'Высокий риск' : risk.level === 'medium' ? 'Средний риск' : 'Низкий риск'}
-                        </span>
-                        {risk.note && <span className="risk-note">{risk.note}</span>}
-                      </div>
-                      {risk.flags.length > 0 && (
-                        <ul className="risk-flags">
-                          {risk.flags.map((f, i) => (
-                            <li key={i}>{f}</li>
+                </div>
+                <div className="ai-panel-actions">
+                  <button className="ai-btn" onClick={genResponse} disabled={aiBusy || riskBusy}>
+                    <IconSparkle width={15} height={15} />
+                    {aiBusy ? 'Генерирую…' : 'AI-отклик'}
+                  </button>
+                  <button className="ai-btn ghost" onClick={runRisk} disabled={aiBusy || riskBusy}>
+                    <IconShield width={15} height={15} />
+                    {riskBusy ? 'Проверяю…' : 'Разбор заказа'}
+                  </button>
+                </div>
+                {aiError && <div className="ai-panel-err">{aiError}</div>}
+                {risk && (
+                  <div className={`risk-card risk-${risk.level}`}>
+                    <div className="risk-head">
+                      <span className="risk-badge">
+                        {risk.level === 'high' ? 'Высокий риск' : risk.level === 'medium' ? 'Средний риск' : 'Низкий риск'}
+                      </span>
+                    </div>
+                    {risk.note && <p className="risk-note">{risk.note}</p>}
+                    <p className="risk-portfolio">
+                      {risk.portfolio ? 'Заказчик просит примеры работ / портфолио' : 'Примеры работ заказчик не просит'}
+                    </p>
+                    {risk.flags.length > 0 && (
+                      <ul className="risk-flags">
+                        {risk.flags.map((f, i) => (
+                          <li key={i}>{f}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {risk.ask.length > 0 && (
+                      <div className="risk-ask">
+                        <b>Спроси заказчика:</b>
+                        <ul>
+                          {risk.ask.map((q, i) => (
+                            <li key={i}>{q}</li>
                           ))}
                         </ul>
-                      )}
-                      {risk.ask.length > 0 && (
-                        <div className="risk-ask">
-                          <b>Спроси заказчика:</b>
-                          <ul>
-                            {risk.ask.map((q, i) => (
-                              <li key={i}>{q}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="ai-pro-lock">
-                  <IconSparkle width={16} height={16} />
-                  <span>AI-отклик и разбор заказа — в KantHUB PRO</span>
-                  {proUrl && (
-                    <a className="ai-pro-link" href={proUrl} target="_blank" rel="noreferrer">
-                      Открыть PRO
+                      </div>
+                    )}
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="ai-teaser">
+                <div className="ai-teaser-preview" aria-hidden="true">
+                  <span className="ai-teaser-line w90" />
+                  <span className="ai-teaser-line w70" />
+                  <span className="ai-teaser-line w80" />
+                  <span className="ai-teaser-chip">
+                    <IconShield width={12} height={12} /> Разбор заказа · риск
+                  </span>
+                </div>
+                <div className="ai-teaser-lock">
+                  <IconSparkle width={20} height={20} />
+                  <b>AI-отклик и разбор заказа</b>
+                  <span>Цепляющий отклик под этот заказ в твоём стиле + риск-скоринг (скам/демпинг) в один клик.</span>
+                  {proUrl ? (
+                    <a className="btn-primary ai-teaser-cta" href={proUrl} target="_blank" rel="noreferrer">
+                      <IconSparkle width={15} height={15} />
+                      Открыть в PRO
                     </a>
+                  ) : (
+                    <span className="ai-teaser-soon">Тариф PRO скоро появится</span>
                   )}
                 </div>
-              )}
-            </div>
-
-            <p className="modal-label">Шаблон отклика</p>
-            <div className="tpl-list">
-              {responseTemplates.map((t) => (
-                <button
-                  key={t.id}
-                  className={`tpl ${templateId === t.id ? 'sel' : ''}`}
-                  onClick={() => applyTemplate(t.id)}
-                >
-                  <span className="tpl-emoji">{t.emoji}</span>
-                  {t.name}
-                </button>
-              ))}
-            </div>
-
-            <p className="modal-label">
-              Цена для отклика
-              <span className="modal-floor">
-                рекомендация {recommendedPrice.toLocaleString('ru')} ₽ · {priceAnalysis.label}
-              </span>
-            </p>
-            <div className={`price-box ${isInvalidPrice ? 'bad' : 'ok'}`}>
-              <input
-                type="number"
-                value={price}
-                onChange={(e) => onPriceChange(Number(e.target.value))}
-                className="price-input"
-              />
-              <span className="price-cur">₽</span>
-            </div>
-
-            {isInvalidPrice ? (
-              <div className="damp-warn">
-                <IconShield width={15} height={15} />
-                <span>Укажи цену больше 0 ₽, чтобы отправить отклик.</span>
               </div>
-            ) : isBelowRecommendation ? (
-              <div className="damp-warn">
-                <IconShield width={15} height={15} />
-                <span>
-                  Цена ниже рекомендации для ниши «{draftNiche}». Отклик всё равно можно отправить: рекомендация
-                  нужна как ориентир, а не как запрет.
-                </span>
-              </div>
-            ) : (
-              <div className="damp-ok">
-                <IconShield width={15} height={15} />
-              <span>
-                Цена в рынке. Рекомендация рассчитана по похожим заказам: ниша «{draftNiche}», уровень «{orderTier.name}».
-              </span>
-            </div>
             )}
-
-            <div className="ai-hint">
-              <IconSparkle width={14} height={14} />
-              <span>AI-совет: для «{orderTier.name}»-заказов выше отклик с конкретикой и ссылкой на шоурил.</span>
-            </div>
-
-            <div className="source-link-box">
-              <span>Ссылка на заказ</span>
-              <a href={order.url} onClick={handleExternalClick(order.url)} target="_blank" rel="noreferrer">
-                {order.url}
-              </a>
-            </div>
           </div>
 
-          <div className="modal-right">
-            <p className="modal-label">Поля заказа для отклика</p>
-            <div className="resp-vars-panel">
-              <label>
-                <span>Title</span>
-                <input value={draftTitle} onChange={(e) => setDraftTitle(e.target.value)} />
-              </label>
-              <label>
-                <span>Price</span>
-                <input type="number" value={price} onChange={(e) => onPriceChange(Number(e.target.value))} />
-              </label>
-              <label>
-                <span>Deadline</span>
-                <input type="number" value={draftDeadline} onChange={(e) => setDraftDeadline(Number(e.target.value))} />
-              </label>
-              <label>
-                <span>Niche</span>
-                <input value={draftNiche} onChange={(e) => setDraftNiche(e.target.value)} />
-              </label>
-              <button className="btn-ghost resp-refresh" onClick={() => setText(renderTemplate())}>
-                Обновить текст
+          {/* Текст отклика */}
+          <p className="modal-label">Текст отклика</p>
+          <textarea className="resp-text" value={text} onChange={(e) => setText(e.target.value)} rows={9} />
+
+          {/* Портфолио — добавится к скопированному тексту */}
+          <label className="resp-portfolio">
+            <span className="resp-portfolio-label">Портфолио (ссылка)</span>
+            <input
+              type="url"
+              inputMode="url"
+              value={portfolioUrl}
+              onChange={(e) => setPortfolioUrl(e.target.value)}
+              placeholder="https://… (Behance, диск, t.me/канал с работами)"
+            />
+            <span className="resp-portfolio-hint">Добавится в конец отклика при копировании</span>
+          </label>
+
+          <div className="resp-tpl-row">
+            {myTemplate && (
+              <button className="btn-ghost resp-tpl-btn" onClick={insertTemplate}>
+                Вставить свой шаблон
               </button>
-            </div>
-            <p className="modal-label">Текст отклика</p>
-            <textarea className="resp-text" value={text} onChange={(e) => setText(e.target.value)} rows={12} />
-            <div className="resp-vars">
-              Переменные: <code>{'{title}'}</code> <code>{'{years}'}</code> <code>{'{yearsWord}'}</code>{' '}
-              <code>{'{price}'}</code> <code>{'{deadline}'}</code> <code>{'{niche}'}</code>
-            </div>
+            )}
+            <button className="btn-ghost resp-tpl-btn" onClick={saveTemplate}>
+              {myTemplate ? 'Обновить мой шаблон' : 'Добавить свой шаблон'}
+            </button>
+            {savedTip && <span className="resp-tpl-tip">{savedTip}</span>}
           </div>
         </div>
 
         <div className="modal-foot">
-          {contact ? (
-            <a
-              className="btn-ghost"
-              href={contact.url}
-              onClick={handleExternalClick(contact.url)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <IconExternal width={15} height={15} />
-              Чат с @{contact.username}
-            </a>
-          ) : (
-            <a
-              className="btn-ghost"
-              href={order.url}
-              onClick={handleExternalClick(order.url)}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <IconExternal width={15} height={15} />
-              Открыть на {ex.name}
-            </a>
-          )}
+          <a
+            className="btn-ghost"
+            href={contact?.url || order.url}
+            onClick={handleExternalClick(contact?.url || order.url)}
+            target="_blank"
+            rel="noreferrer"
+          >
+            <IconExternal width={15} height={15} />
+            {contact ? `Чат с @${contact.username}` : `Открыть на ${ex.name}`}
+          </a>
           <div className="modal-foot-send">
             <span className="send-hint">
               {contact
-                ? `Текст скопирован — откроется чат с заказчиком @${contact.username}, вставь и отправь`
+                ? `Текст скопирован — откроется чат с заказчиком @${contact.username}`
                 : 'Текст скопирован — откроется заказ, вставь и отправь'}
             </span>
-            <button className="btn-primary" onClick={submit} disabled={isInvalidPrice}>
+            <button className="btn-primary" onClick={submit}>
               <IconBolt width={16} height={16} />
               {contact ? 'Написать заказчику' : 'Откликнуться'}
             </button>
@@ -365,5 +334,6 @@ export default function ResponseModal({ order, onClose, canNeuro = false, proUrl
         </div>
       </div>
     </div>
+    </Portal>
   )
 }

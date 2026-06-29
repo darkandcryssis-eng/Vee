@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { neuroChat, fetchMe, fetchNeuroUsage, type NeuroMessage, type SubscriptionState, type NeuroUsage } from '@/lib/api'
+import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from 'react'
+import { neuroChat, fetchMe, fetchNeuroUsage, neuroSpeak, type NeuroMessage, type SubscriptionState, type NeuroUsage } from '@/lib/api'
 import { useStore, type NeuroMsg, type NeuroChat } from '@/store/useStore'
+import { type Order, exchangeById } from '@/data/catalog'
 import {
   IconSparkle,
   IconBolt,
@@ -17,11 +18,59 @@ import {
   IconUsers,
   IconGrid,
   IconSearch,
+  IconChevron,
+  IconMic,
+  IconVolume,
+  IconVolumeOff,
+  IconCopy,
+  IconLike,
+  IconDislike,
+  IconRefresh,
+  IconCornerArrow,
 } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
 import { openExternal, handleExternalClick } from '@/lib/openExternal'
 
 type Mode = 'client' | 'chat'
+
+/** Фразы «размышления» Нейро — крутятся, пока идёт генерация ответа. */
+const THINKING_PHRASES = [
+  'Думаю',
+  'Копаюсь в мыслях',
+  'Чешу мозги',
+  'Размышляю',
+  'Разгоняю мысль',
+  'Соображаю',
+  'Прикидываю',
+  'Шевелю извилинами',
+]
+
+/** Компактная премиальная карточка заказа из ленты — для ответов Нейро. */
+function NeuroOrderCard({ order }: { order: Order }) {
+  const ex = exchangeById(order.exchangeId)
+  return (
+    <a
+      className="neuro-order-card"
+      href={order.url}
+      onClick={handleExternalClick(order.url)}
+      target="_blank"
+      rel="noreferrer"
+      style={{ ['--exc' as string]: ex.color }}
+    >
+      <div className="noc-main">
+        <span className="noc-src">
+          <span className="noc-dot" />
+          {ex.name}
+        </span>
+        <p className="noc-title">{order.title}</p>
+        <span className="noc-budget">
+          {order.budget > 0 ? `${order.budget.toLocaleString('ru')} ₽` : 'по договорённости'}
+        </span>
+      </div>
+      <IconChevron className="noc-arrow" width={16} height={16} />
+    </a>
+  )
+}
 
 /** Маскот: загруженная картинка /assets/neuro-cat.png, при отсутствии — рисованный SVG-котик. */
 function Mascot() {
@@ -30,22 +79,26 @@ function Mascot() {
   return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="KantHUB" onError={() => setErr(true)} />
 }
 
-/** Минималистичное кольцо остатка дневного лимита сообщений Нейро. */
-function UsageRing({ usage }: { usage: NeuroUsage }) {
+/** Минималистичное кольцо остатка дневного лимита сообщений Нейро (по текущему режиму). */
+function UsageRing({ usage, mode }: { usage: NeuroUsage; mode: Mode }) {
   const r = 11
   const circ = 2 * Math.PI * r
-  const used = Math.min(usage.used, usage.limit)
-  const remaining = usage.unlimited ? Infinity : Math.max(0, usage.limit - usage.used)
-  const ratio = usage.unlimited ? 0 : used / usage.limit
-  const low = !usage.unlimited && remaining <= 5
-  const tip = usage.unlimited
-    ? 'Без лимита запросов'
-    : `Осталось ${remaining} из ${usage.limit} запросов сегодня`
+  // Защита от старой/неполной формы данных с сервера (иначе экран падал).
+  const bucket = usage[mode] ?? { used: 0, limit: 0 }
+  const limit = bucket.limit ?? 0
+  const usedRaw = bucket.used ?? 0
+  const used = Math.min(usedRaw, limit)
+  const remaining = usage.unlimited ? Infinity : Math.max(0, limit - usedRaw)
+  const ratio = usage.unlimited || limit <= 0 ? 0 : used / limit
+  const low = !usage.unlimited && limit > 0 && remaining <= 10
+  const noLimit = usage.unlimited || limit <= 0
+  const label = mode === 'chat' ? 'сообщений' : 'диалогов'
+  const tip = noLimit ? 'Без лимита запросов' : `Осталось ${remaining} из ${limit} ${label} сегодня`
   return (
     <div className={`neuro-usage ${low ? 'low' : ''}`}>
       <svg width="28" height="28" viewBox="0 0 28 28">
         <circle className="neuro-usage-track" cx="14" cy="14" r={r} />
-        {!usage.unlimited && (
+        {!noLimit && (
           <circle
             className="neuro-usage-arc"
             cx="14"
@@ -57,7 +110,7 @@ function UsageRing({ usage }: { usage: NeuroUsage }) {
           />
         )}
       </svg>
-      <span className="neuro-usage-label">{usage.unlimited ? '∞' : remaining}</span>
+      <span className="neuro-usage-label">{noLimit ? '∞' : remaining}</span>
       <span className="neuro-usage-tip" role="tooltip">{tip}</span>
     </div>
   )
@@ -73,6 +126,23 @@ function stripMarkdown(text: string): string {
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*[-*]\s+/gm, '• ')
     .trim()
+}
+
+/** Выбирает самый «живой» русский голос из доступных в системе (нейронные/онлайн лучше «desktop»). */
+function pickRussianVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  const ru = voices.filter((v) => /ru[-_]?ru/i.test(v.lang) || /russian|русск/i.test(v.name))
+  if (!ru.length) return null
+  const score = (v: SpeechSynthesisVoice): number => {
+    const n = v.name.toLowerCase()
+    let s = 0
+    if (/natural|neural|online/.test(n)) s += 120 // нейронные голоса звучат естественно
+    if (/google|yandex|alena|алёна|алиса/.test(n)) s += 70
+    if (/milena|pavel|irina|tatyana|maxim|dmitry|svetlana/.test(n)) s += 30
+    if (/desktop|espeak|compact|robot/.test(n)) s -= 60 // старые роботизированные
+    if (v.localService === false) s += 25 // онлайн-голоса обычно качественнее
+    return s
+  }
+  return ru.slice().sort((a, b) => score(b) - score(a))[0]
 }
 
 const URL_RE = /(https?:\/\/[^\s]+)/g
@@ -160,6 +230,7 @@ export default function NeuroScreen() {
   const setActiveChat = useStore((s) => s.setActiveChat)
   const setChatMessages = useStore((s) => s.setChatMessages)
   const deleteNeuroChat = useStore((s) => s.deleteNeuroChat)
+  const notify = useStore((s) => s.notify)
 
   const [sub, setSub] = useState<SubscriptionState | null>(null)
   const [subLoading, setSubLoading] = useState(true)
@@ -173,12 +244,192 @@ export default function NeuroScreen() {
   const [usage, setUsage] = useState<NeuroUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
 
+  // Крутим фразы «размышления», пока Нейро думает.
+  const [thinkIdx, setThinkIdx] = useState(0)
+  useEffect(() => {
+    if (!busy) return
+    setThinkIdx(Math.floor(Math.random() * THINKING_PHRASES.length))
+    const id = window.setInterval(() => setThinkIdx((i) => (i + 1) % THINKING_PHRASES.length), 1800)
+    return () => window.clearInterval(id)
+  }, [busy])
+
+  // ---- Голосовой ввод (Web Speech API) ----
+  const recognitionRef = useRef<{ stop: () => void } | null>(null)
+  const [listening, setListening] = useState(false)
+  const speechInputSupported =
+    typeof window !== 'undefined' &&
+    !!((window as unknown as Record<string, unknown>).SpeechRecognition ||
+      (window as unknown as Record<string, unknown>).webkitSpeechRecognition)
+
+  const toggleListening = () => {
+    if (!speechInputSupported) return
+    haptic('light')
+    if (listening) {
+      recognitionRef.current?.stop()
+      return
+    }
+    const W = window as unknown as Record<string, new () => never>
+    const SR = (W.SpeechRecognition || W.webkitSpeechRecognition) as unknown as new () => {
+      lang: string
+      interimResults: boolean
+      continuous: boolean
+      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
+      onend: () => void
+      onerror: () => void
+      start: () => void
+      stop: () => void
+    }
+    const rec = new SR()
+    rec.lang = 'ru-RU'
+    rec.interimResults = true
+    rec.continuous = false
+    rec.onresult = (e) => {
+      let text = ''
+      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
+      setInput(text)
+    }
+    rec.onend = () => setListening(false)
+    rec.onerror = () => setListening(false)
+    recognitionRef.current = rec
+    rec.start()
+    setListening(true)
+  }
+
+  // ---- Озвучка ответов Нейро-заказчика (Web Speech Synthesis) ----
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([])
+  useEffect(() => {
+    if (!ttsSupported) return
+    const load = () => {
+      voicesRef.current = window.speechSynthesis.getVoices()
+    }
+    load()
+    window.speechSynthesis.addEventListener?.('voiceschanged', load)
+    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load)
+  }, [ttsSupported])
+  const [voiceOn, setVoiceOn] = useState(() => {
+    if (typeof window === 'undefined') return false
+    return localStorage.getItem('neuroVoiceOn') === '1'
+  })
+  const toggleVoice = () => {
+    haptic('select')
+    setVoiceOn((v) => {
+      const next = !v
+      try {
+        localStorage.setItem('neuroVoiceOn', next ? '1' : '0')
+      } catch {
+        /* localStorage недоступен */
+      }
+      if (!next) stopSpeaking()
+      return next
+    })
+  }
+  const audioElRef = useRef<HTMLAudioElement | null>(null)
+  const audioCtxRef = useRef<AudioContext | null>(null)
+  const srcNodeRef = useRef<AudioBufferSourceNode | null>(null)
+  const getCtx = (): AudioContext | null => {
+    if (typeof window === 'undefined') return null
+    if (!audioCtxRef.current) {
+      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+      if (AC) audioCtxRef.current = new AC()
+    }
+    const ctx = audioCtxRef.current
+    if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
+    return ctx
+  }
+  /** Разблокировка звука: вызывается ВНУТРИ жеста (отправка сообщения). */
+  const primeAudio = () => {
+    if (!voiceOn) return
+    getCtx() // создаём/возобновляем AudioContext в рамках жеста
+  }
+  const stopSpeaking = () => {
+    try {
+      srcNodeRef.current?.stop()
+    } catch {
+      /* уже остановлен */
+    }
+    srcNodeRef.current = null
+    if (audioElRef.current) audioElRef.current.pause()
+    if (ttsSupported) window.speechSynthesis.cancel()
+  }
+  const browserSpeak = (clean: string) => {
+    if (!ttsSupported) return
+    try {
+      window.speechSynthesis.cancel()
+      const u = new SpeechSynthesisUtterance(clean)
+      const voice = pickRussianVoice(voicesRef.current)
+      if (voice) u.voice = voice
+      u.lang = voice?.lang || 'ru-RU'
+      window.speechSynthesis.speak(u)
+    } catch {
+      /* синтез недоступен */
+    }
+  }
+  /** Декодирует data-URL wav и проигрывает через Web Audio (надёжнее автозапуска <audio> в webview). */
+  const playViaWebAudio = async (dataUrl: string): Promise<boolean> => {
+    const ctx = getCtx()
+    if (!ctx) return false
+    try {
+      const b64 = dataUrl.split(',')[1] ?? ''
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
+      const audioBuf = await ctx.decodeAudioData(bytes.buffer)
+      stopSpeaking()
+      const node = ctx.createBufferSource()
+      node.buffer = audioBuf
+      node.connect(ctx.destination)
+      node.start()
+      srcNodeRef.current = node
+      return true
+    } catch {
+      return false
+    }
+  }
+  const speak = async (text: string) => {
+    if (!voiceOn) return
+    getCtx() // на случай вызова по тапу кнопки — возобновим контекст в жесте
+    stopSpeaking()
+    const clean = stripMarkdown(text)
+    const { url, error } = await neuroSpeak(clean).catch(() => ({ url: null, error: 'network' as string | undefined }))
+    if (!voiceOn) return
+    if (error === 'tts_limit') {
+      notify('Лимит озвучки на сегодня исчерпан')
+      return
+    }
+    if (url) {
+      // 1) Web Audio (надёжно). 2) обычный <audio>. 3) браузерный синтез.
+      if (await playViaWebAudio(url)) return
+      try {
+        const a = audioElRef.current ?? (audioElRef.current = new Audio())
+        a.src = url
+        await a.play()
+        return
+      } catch {
+        /* автозапуск заблокирован — упадём на браузерный голос */
+      }
+    }
+    browserSpeak(clean)
+  }
+
   useEffect(() => {
     fetchMe().then((res) => {
       if (res.ok && res.subscription) setSub(res.subscription)
       setSubLoading(false)
     })
     fetchNeuroUsage().then((u) => u && setUsage(u))
+  }, [])
+
+  // Останавливаем запись и озвучку при уходе с экрана.
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop()
+      try {
+        srcNodeRef.current?.stop()
+      } catch {
+        /* уже остановлен */
+      }
+      if (audioElRef.current) audioElRef.current.pause()
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
+    }
   }, [])
 
   const activeChat = useMemo(
@@ -200,11 +451,42 @@ export default function NeuroScreen() {
     scrollToBottom()
   }, [visible.length, busy, activeChatId])
 
+  // Запрос ответа Нейро по готовому списку сообщений (используется и в send, и в regenerate).
+  const requestReply = async (chatId: string, sendMode: Mode, baseMsgs: NeuroMsg[]) => {
+    setBusy(true)
+    const payload: NeuroMessage[] = baseMsgs.map((m) => ({ role: m.role, content: m.content }))
+    const res = await neuroChat(sendMode, payload, sendMode === 'client' && stopMode)
+    setBusy(false)
+    if (res.usage) setUsage(res.usage)
+    if (res.ok && res.reply) {
+      setChatMessages(chatId, [
+        ...baseMsgs,
+        { role: 'assistant', content: res.reply, orders: res.orders, followups: res.followups },
+      ])
+      setTyping({ chatId, text: res.reply })
+      if (sendMode === 'client' && !/^\s*стоп\b/i.test(res.reply)) speak(res.reply)
+    } else if (res.error === 'limit_reached') {
+      setError(
+        sendMode === 'chat'
+          ? 'Дневной лимит Нейро-чата исчерпан (200 сообщений). Лимит обновится завтра.'
+          : 'Дневной лимит Нейро-заказчика исчерпан (100 сообщений). Лимит обновится завтра.',
+      )
+    } else {
+      setError(
+        res.error === 'neuro_not_configured'
+          ? 'Нейросеть ещё не подключена. Добавь ключ на сервере.'
+          : 'Не удалось получить ответ. Попробуй ещё раз.',
+      )
+    }
+  }
+
   const send = async (text: string, hidden = false) => {
     const content = text.trim()
     if (!content || busy) return
     haptic('light')
     setError('')
+    // В момент жеста разблокируем автозапуск аудио (для озвучки ответа заказчика).
+    if ((activeChat?.mode ?? heroMode) === 'client') primeAudio()
 
     let chatId = activeChat?.id ?? null
     let baseMsgs: NeuroMsg[] = activeChat?.messages ?? []
@@ -217,27 +499,51 @@ export default function NeuroScreen() {
     const next: NeuroMsg[] = [...baseMsgs, { role: 'user', content, hidden }]
     setChatMessages(chatId, next)
     setInput('')
-    setBusy(true)
-    const payload: NeuroMessage[] = next.map((m) => ({ role: m.role, content: m.content }))
-    const res = await neuroChat(sendMode, payload, sendMode === 'client' && stopMode)
-    setBusy(false)
-    if (res.usage) setUsage(res.usage)
-    if (res.ok && res.reply) {
-      setChatMessages(chatId, [...next, { role: 'assistant', content: res.reply }])
-      setTyping({ chatId, text: res.reply }) // запускаем анимацию печати последнего ответа
-    } else if (res.error === 'limit_reached') {
-      setError('Дневной лимит сообщений Нейро исчерпан. Возвращайся завтра — лимит обновится.')
-    } else {
-      setError(
-        res.error === 'neuro_not_configured'
-          ? 'Нейросеть ещё не подключена. Добавь ключ на сервере.'
-          : 'Не удалось получить ответ. Попробуй ещё раз.',
-      )
+    await requestReply(chatId, sendMode, next)
+  }
+
+  // Перегенерировать последний ответ Нейро (повторный запрос по тому же контексту).
+  const regenerate = async () => {
+    if (busy || !activeChat) return
+    haptic('light')
+    setError('')
+    const msgs = activeChat.messages
+    // Находим индекс последнего сообщения пользователя — обрезаем ответы после него.
+    let lastUser = -1
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i].role === 'user') {
+        lastUser = i
+        break
+      }
     }
+    if (lastUser === -1) return
+    const base = msgs.slice(0, lastUser + 1)
+    setTyping(null)
+    setChatMessages(activeChat.id, base)
+    await requestReply(activeChat.id, activeChat.mode, base)
+  }
+
+  // Копировать / оценить ответ.
+  const copyReply = async (text: string) => {
+    haptic('light')
+    try {
+      await navigator.clipboard.writeText(stripMarkdown(text))
+      notify('Ответ скопирован')
+    } catch {
+      notify('Не удалось скопировать')
+    }
+  }
+  const rateReply = (index: number, value: 'up' | 'down') => {
+    if (!activeChat) return
+    haptic('select')
+    const updated = activeChat.messages.map((m, i) =>
+      i === index ? { ...m, feedback: m.feedback === value ? undefined : value } : m,
+    )
+    setChatMessages(activeChat.id, updated)
+    notify(value === 'up' ? 'Спасибо за оценку' : 'Учту — стану лучше')
   }
 
   const newChat = (m: Mode) => {
-    if (busy) return
     haptic('select')
     setError('')
     setHeroMode(m)
@@ -246,7 +552,6 @@ export default function NeuroScreen() {
   }
 
   const openChat = (id: string) => {
-    if (busy) return
     haptic('select')
     setError('')
     setTyping(null)
@@ -378,23 +683,101 @@ export default function NeuroScreen() {
                   const animate =
                     isLastAssistant && typing && typing.chatId === activeChat?.id && typing.text === m.content
                   return (
-                    <div key={i} className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
-                      {m.role === 'assistant' ? (
-                        animate ? (
-                          <TypingText text={m.content} onProgress={scrollToBottom} onDone={() => setTyping(null)} />
+                    <Fragment key={i}>
+                      <div className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
+                        {m.role === 'assistant' ? (
+                          animate ? (
+                            <TypingText text={m.content} onProgress={scrollToBottom} onDone={() => setTyping(null)} />
+                          ) : (
+                            renderContent(m.content)
+                          )
                         ) : (
-                          renderContent(m.content)
-                        )
-                      ) : (
-                        m.content
+                          m.content
+                        )}
+                      </div>
+                      {m.role === 'assistant' && mode === 'client' && !isCoach && (
+                        <button
+                          className="neuro-replay"
+                          onClick={() => void speak(m.content)}
+                          title="Озвучить голосом"
+                        >
+                          <IconVolume width={13} height={13} />
+                          Озвучить
+                        </button>
                       )}
-                    </div>
+                      {m.role === 'assistant' && mode === 'chat' && !animate && (
+                        <div className="neuro-actions">
+                          <button className="neuro-act" title="Копировать" onClick={() => void copyReply(m.content)}>
+                            <IconCopy width={15} height={15} />
+                          </button>
+                          <button
+                            className={`neuro-act ${m.feedback === 'up' ? 'on up' : ''}`}
+                            title="Хороший ответ"
+                            onClick={() => rateReply(i, 'up')}
+                          >
+                            <IconLike width={15} height={15} />
+                          </button>
+                          <button
+                            className={`neuro-act ${m.feedback === 'down' ? 'on down' : ''}`}
+                            title="Плохой ответ"
+                            onClick={() => rateReply(i, 'down')}
+                          >
+                            <IconDislike width={15} height={15} />
+                          </button>
+                          {isLastAssistant && (
+                            <button
+                              className="neuro-act"
+                              title="Сгенерировать заново"
+                              onClick={() => void regenerate()}
+                              disabled={busy}
+                            >
+                              <IconRefresh width={15} height={15} />
+                            </button>
+                          )}
+                        </div>
+                      )}
+                      {m.role === 'assistant' && m.orders && m.orders.length > 0 && !animate && (
+                        <div className="neuro-orders">
+                          {m.orders.map((o) => (
+                            <NeuroOrderCard key={o.id} order={o} />
+                          ))}
+                        </div>
+                      )}
+                      {m.role === 'assistant' &&
+                        mode === 'chat' &&
+                        isLastAssistant &&
+                        !animate &&
+                        m.followups &&
+                        m.followups.length > 0 && (
+                          <div className="neuro-followups">
+                            {m.followups.map((f, fi) => (
+                              <button
+                                key={fi}
+                                className="neuro-followup"
+                                onClick={() => void send(f)}
+                                disabled={busy}
+                              >
+                                <IconCornerArrow width={13} height={13} />
+                                {f}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                    </Fragment>
                   )
                 })
               )}
               {busy && (
-                <div className="neuro-msg assistant neuro-typing">
-                  <span /> <span /> <span />
+                <div className="neuro-thinking">
+                  <span className="neuro-thinking-cat">
+                    <IconCatLogo width={26} height={26} />
+                  </span>
+                  <span className="neuro-thinking-text">{THINKING_PHRASES[thinkIdx]}</span>
+                  <span className="neuro-thinking-dots">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
                 </div>
               )}
               {error && <div className="neuro-error">{error}</div>}
@@ -456,7 +839,19 @@ export default function NeuroScreen() {
                 title="СТОП-режим: Нейро прервёт слабый ответ разбором"
               >
                 <IconShield width={14} height={14} />
-                СТОП
+                <span className="neuro-stop-label">СТОП</span>
+              </button>
+            )}
+            {mode === 'client' && (
+              <button
+                type="button"
+                className={`neuro-voice ${voiceOn ? 'on' : ''}`}
+                onClick={toggleVoice}
+                title={voiceOn ? 'Озвучка ответов включена' : 'Озвучка ответов выключена'}
+                aria-pressed={voiceOn}
+                aria-label="Озвучка ответов заказчика"
+              >
+                {voiceOn ? <IconVolume width={15} height={15} /> : <IconVolumeOff width={15} height={15} />}
               </button>
             )}
             <input
@@ -465,11 +860,23 @@ export default function NeuroScreen() {
               placeholder={mode === 'client' ? 'Ответь заказчику…' : 'Опиши, что нужно…'}
               disabled={busy}
             />
-            {usage && <UsageRing usage={usage} />}
+            {speechInputSupported && (
+              <button
+                type="button"
+                className={`neuro-mic ${listening ? 'on' : ''}`}
+                onClick={toggleListening}
+                title={listening ? 'Идёт запись — нажми, чтобы остановить' : 'Голосовой ввод'}
+                aria-label="Голосовой ввод"
+              >
+                <IconMic width={16} height={16} />
+              </button>
+            )}
+            {usage && <UsageRing usage={usage} mode={mode} />}
             <button type="submit" className="neuro-send" disabled={busy || !input.trim()} aria-label="Отправить">
               <IconBolt width={16} height={16} />
             </button>
           </form>
+          <p className="neuro-disclaimer">Нейро может ошибаться — проверяй важную информацию.</p>
         </div>
       </div>
     </div>

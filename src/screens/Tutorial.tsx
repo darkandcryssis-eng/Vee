@@ -3,21 +3,21 @@ import { motion } from 'framer-motion'
 import { useStore } from '@/store/useStore'
 import type { SubscriptionState } from '@/lib/api'
 import NotifyNichesPicker from '@/components/NotifyNichesPicker'
-import { IconGrid, IconBell, IconSparkle, IconFx, IconCheck, IconBolt } from '@/components/icons'
+import TutorialScene, { type SceneKind } from '@/components/TutorialScene'
+import HoldButton from '@/components/HoldButton'
+import { IconCheck, IconUsers, IconStar } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
 
 interface Step {
   tab: string
   kicker: string
   title: string
-  Icon: typeof IconGrid
+  scene: SceneKind
   body: ReactNode
 }
 
 export default function Tutorial({ subscription, onDone }: { subscription: SubscriptionState | null; onDone: () => void }) {
   const profile = useStore((s) => s.profile)
-  const appOpacity = useStore((s) => s.appOpacity)
-  const setAppOpacity = useStore((s) => s.setAppOpacity)
   const name = profile.name || profile.handle || 'монтажёр'
   const [step, setStep] = useState(0)
 
@@ -26,7 +26,7 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       tab: 'Старт',
       kicker: 'KANT HUB',
       title: `Добро пожаловать, ${name}`,
-      Icon: IconSparkle,
+      scene: 'radar',
       body: (
         <>
           <p className="tut-text">
@@ -49,23 +49,58 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       tab: 'Заказы',
       kicker: 'РАДАР ЗАКАЗОВ',
       title: 'Заказы со всех площадок в одном месте',
-      Icon: IconGrid,
+      scene: 'feed',
       body: (
         <p className="tut-text">
-          Во вкладке <b>«Заказы»</b> — живая лента: фильтры по нишам, рекомендованная цена по рынку, отметка избранного.
-          Нажми «Отклик» — текст готового сообщения скопируется, а заказ откроется. В <b>«Маркете»</b> можно сливать
-          свои заказы за процент, а в <b>«Арене»</b> — соревноваться в топе.
+          Во вкладке <b>«Заказы»</b> — живая лента со всех Telegram-каналов, бирж и hh.ru. Фильтруй по нишам, языку и
+          цене «от–до», смотри рекомендованную цену по рынку и метки скам-заказов. Нажми «Отклик» — готовый текст
+          скопируется, а заказ откроется. Понравившиеся складывай в <b>«Сейвы»</b> — там же видно, по каким заказам пора
+          напомнить о себе заказчику.
         </p>
+      ),
+    },
+    {
+      tab: 'Инструменты',
+      kicker: 'ПОЛЕЗНОЕ',
+      title: 'Калькулятор, гайды и база клиентов',
+      scene: 'tools',
+      body: (
+        <div className="tut-feats">
+          <div className="tut-feat">
+            <IconStar width={16} height={16} />
+            <div>
+              <b>Калькулятор цены</b>
+              <span>Хронометраж, сложность и срочность → честная вилка цены. Не продешеви.</span>
+            </div>
+          </div>
+          <div className="tut-feat">
+            <IconCheck width={16} height={16} />
+            <div>
+              <b>Гайды</b>
+              <span>Как брать предоплату, поднимать цену, распознавать скам и составлять договор.</span>
+            </div>
+          </div>
+          <div className="tut-feat">
+            <IconUsers width={16} height={16} />
+            <div>
+              <b>Блогеры <span className="tut-pro">PRO</span></b>
+              <span>База растущих YouTube-каналов с контактами — пиши напрямую тем, кому нужен монтажёр.</span>
+            </div>
+          </div>
+        </div>
       ),
     },
     {
       tab: 'Уведомления',
       kicker: 'TELEGRAM',
       title: 'Выбери, что присылать в чат',
-      Icon: IconBell,
+      scene: 'bell',
       body: (
         <>
-          <p className="tut-text">Бот будет писать в Telegram о новых заказах. Выбери категории — чтобы не сыпались лишние.</p>
+          <p className="tut-text">
+            Бот пишет в Telegram о новых заказах, а по утрам присылает сводку. Выбери категории и порог цены — чтобы не
+            сыпались лишние.
+          </p>
           <NotifyNichesPicker proUrl={subscription?.proUrl ?? ''} />
         </>
       ),
@@ -74,36 +109,33 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       tab: 'Нейро',
       kicker: 'НЕЙРО · PRO',
       title: 'Тренажёр переговоров и AI-помощник',
-      Icon: IconBolt,
+      scene: 'neuro',
       body: (
         <p className="tut-text">
-          В разделе <b>«Нейро»</b> можно тренировать переговоры с ИИ-заказчиком (со СТОП-режимом и разбором ошибок) и
-          спрашивать совета у умного чата — он даже находит заказы в ленте. AI-отклик и разбор заказа доступны прямо в
-          окне отклика. {subscription?.neuro ? 'У тебя есть доступ ✨' : 'Доступно на тарифе PRO.'}
+          В разделе <b>«Нейро»</b> тренируй переговоры с ИИ-заказчиком: он играет разные типы клиентов, отвечает живым
+          голосом, а СТОП-режим разбирает твои слабые места. Умный <b>Нейро-чат</b> подсказывает цены, шаблоны и находит
+          заказы в ленте — можно говорить голосом, а к ответам идут кнопки-подсказки. AI-отклик и разбор риска заказа —
+          прямо в окне отклика. {subscription?.neuro ? 'У тебя есть доступ ✨' : 'Доступно на тарифе PRO.'}
         </p>
       ),
     },
     {
-      tab: 'Внешний вид',
-      kicker: 'ОФОРМЛЕНИЕ',
-      title: 'Настрой фон под себя',
-      Icon: IconFx,
+      tab: 'Друзья',
+      kicker: 'РЕФЕРАЛКА',
+      title: 'Приведи друга — получи дни',
+      scene: 'friends',
       body: (
-        <div className="tut-sliders">
-          <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round(appOpacity * 100)}%` }}>
-            <span>Яркость фона</span>
-            <input className="opacity-range" type="range" min="0" max="1" step="0.05" value={appOpacity} onChange={(e) => setAppOpacity(Number(e.target.value))} />
-            <b>{Math.round(appOpacity * 100)}%</b>
-          </label>
-          <p className="tut-text">Это можно поменять потом в профиле.</p>
-        </div>
+        <p className="tut-text">
+          В <b>профиле → «Подписка»</b> есть твоя реферальная ссылка. Поделись ей в один тап: друг приходит по ссылке —
+          и <b>вам обоим начисляются бонусные дни</b> (другу — PRO). Зови сколько угодно, бонусы суммируются.
+        </p>
       ),
     },
     {
       tab: 'Готово',
       kicker: 'ВСЁ ГОТОВО',
       title: 'Лови заказы 🎉',
-      Icon: IconCheck,
+      scene: 'done',
       body: (
         <p className="tut-text">
           Доступ открыт. Открывай вкладку <b>«Заказы»</b> и откликайся первым. Удачных проектов и высоких чеков!
@@ -137,9 +169,7 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       </div>
 
       <motion.div key={step} className="tut-body" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-        <div className="tut-icon">
-          <cur.Icon width={22} height={22} />
-        </div>
+        <TutorialScene kind={cur.scene} />
         <p className="kicker">{cur.kicker}</p>
         <h1 className="tut-title">{cur.title}</h1>
         {cur.body}
@@ -149,9 +179,13 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
         <button className="tut-skip" onClick={onDone}>
           Пропустить
         </button>
-        <button className="btn-primary tut-next" onClick={next}>
-          {last ? 'Начать' : 'Далее'}
-        </button>
+        <HoldButton
+          key={step}
+          className="tut-next"
+          label={last ? 'Зажми, чтобы начать' : 'Зажми'}
+          holdingLabel="Держи…"
+          onComplete={next}
+        />
       </div>
     </div>
   )

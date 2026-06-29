@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import { IconBell, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy, IconSparkle } from './icons'
+import { IconBell, IconChart, IconGear, IconGrid, IconRefresh, IconShare, IconShield, IconTrophy, IconSparkle, IconUsers, IconBookmark, IconSun, IconMoon } from './icons'
 import { useStore } from '@/store/useStore'
 import type { Screen } from '@/store/useStore'
 import { parseLiveOrders } from '@/lib/liveBackend'
@@ -27,7 +27,9 @@ const NAV: {
   Icon: typeof IconGrid
 }[] = [
   { id: 'orders', label: 'Заказы', Icon: IconGrid },
+  { id: 'saved', label: 'Сейвы', Icon: IconBookmark },
   { id: 'market', label: 'Маркет', Icon: IconShare },
+  { id: 'bloggers', label: 'Блогеры', Icon: IconUsers },
   { id: 'neuro', label: 'Нейро', Icon: IconSparkle },
   { id: 'analytics', label: 'Аналитика', Icon: IconChart },
   { id: 'arena', label: 'Арена', Icon: IconTrophy },
@@ -37,6 +39,8 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
   const screen = useStore((s) => s.screen)
   const setScreen = useStore((s) => s.setScreen)
   const profile = useStore((s) => s.profile)
+  const theme = useStore((s) => s.theme)
+  const toggleTheme = useStore((s) => s.toggleTheme)
   const newOrdersCount = useStore((s) => s.newOrdersCount)
   const lastOrdersSyncAt = useStore((s) => s.lastOrdersSyncAt)
   const clearNewOrders = useStore((s) => s.clearNewOrders)
@@ -105,7 +109,7 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
       >
         <div className="tb-avatar">{avatar ? <img src={avatar} alt="" /> : initial}</div>
         <div className="tb-app">
-          <span className="tb-app-name">{profile.name || 'KantHUB'} | радар заказов</span>
+          <span className="tb-app-name">{profile.name || 'KantHUB'} · Renaissance Edition</span>
           <span className="tb-app-dot" title="онлайн" />
         </div>
       </div>
@@ -137,6 +141,17 @@ export default function TitleBar({ isAdmin = false }: { isAdmin?: boolean }) {
       </nav>
 
       <div className="tb-right">
+        <button
+          className="tb-icon"
+          onClick={() => {
+            haptic('light')
+            toggleTheme()
+          }}
+          title={theme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+          aria-label="Переключить тему"
+        >
+          {theme === 'dark' ? <IconSun width={16} height={16} /> : <IconMoon width={16} height={16} />}
+        </button>
         <button
           className={`tb-icon ${syncing ? 'spin' : ''}`}
           onClick={refreshOrders}

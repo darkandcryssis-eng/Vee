@@ -86,6 +86,37 @@ export const KWORK_CATEGORIES = (process.env.KWORK_CATEGORIES ?? '').trim()
 /** Сколько страниц ленты «Биржи» опрашивать за один проход (бережём аккаунт от лишней нагрузки). */
 export const KWORK_MAX_PAGES = Math.max(1, Number(process.env.KWORK_MAX_PAGES ?? 5))
 
+// ============================================================
+//  Блогеры (YouTube Data API v3) — лидген потенциальных клиентов
+// ============================================================
+// Официальный API Google. Ключ бесплатный: console.cloud.google.com →
+// включить «YouTube Data API v3» → Credentials → API key. Квота 10 000 ед/день
+// (поиск каналов стоит 100 ед). Кладётся в .env.local как YOUTUBE_API_KEY=...
+export const YOUTUBE_API_KEY = (process.env.YOUTUBE_API_KEY ?? '').trim()
+/** Нижняя/верхняя граница подписчиков: ищем тех, кому реально нужен монтажёр-фрилансер. */
+export const BLOGGER_MIN_SUBS = Math.max(0, Number(process.env.BLOGGER_MIN_SUBS ?? 1000))
+export const BLOGGER_MAX_SUBS = Math.max(BLOGGER_MIN_SUBS, Number(process.env.BLOGGER_MAX_SUBS ?? 500000))
+export function bloggersConfigured(): boolean {
+  return !!YOUTUBE_API_KEY
+}
+
+// ============================================================
+//  Нейро-озвучка (TTS через аудио-модель OpenAI у провайдера ZvenoAI)
+// ============================================================
+/** Модель синтеза речи. GPT Audio Mini — живой голос, дёшево. Меняется без пересборки. */
+export const NEURO_TTS_MODEL = (process.env.NEURO_TTS_MODEL ?? 'openai/gpt-audio-mini').trim()
+/** Голос OpenAI-аудио: alloy, echo, fable, onyx, nova, shimmer и т.п. */
+export const NEURO_TTS_VOICE = (process.env.NEURO_TTS_VOICE ?? 'alloy').trim()
+
+// ---- Yandex SpeechKit (рекомендуемая озвучка для РФ: рублёвая, живой русский голос) ----
+/** API-ключ сервисного аккаунта Yandex Cloud с ролью ai.speechkit-tts.user. */
+export const YANDEX_TTS_API_KEY = (process.env.YANDEX_TTS_API_KEY ?? '').trim()
+/** Голос: alena, filipp, jane, omazh, zahar, ermil (премиум-нейронные — alena/filipp). */
+export const YANDEX_TTS_VOICE = (process.env.YANDEX_TTS_VOICE ?? 'alena').trim()
+/** ID каталога Yandex Cloud (нужен для некоторых типов ключей; обычно можно не задавать). */
+export const YANDEX_TTS_FOLDER = (process.env.YANDEX_TTS_FOLDER ?? '').trim()
+
+
 export function kworkConfigured(): boolean {
   return !!KWORK_LOGIN && !!KWORK_PASSWORD
 }
@@ -131,8 +162,8 @@ export const DATA_DIR = process.env.KANTHUB_DATA_DIR
 export const NEURO_API_KEY = (process.env.NEURO_API_KEY ?? '').trim()
 /** Базовый URL OpenAI-совместимого API (по умолчанию ZvenoAI). */
 export const NEURO_BASE_URL = (process.env.NEURO_BASE_URL ?? 'https://api.zveno.ai/v1').trim().replace(/\/$/, '')
-/** Имя модели у провайдера. */
-export const NEURO_MODEL = (process.env.NEURO_MODEL ?? 'deepseek/deepseek-v3.1-terminus').trim()
+/** Имя модели у провайдера. По умолчанию — Gemini 2.5 Flash Lite (быстрая, стабильный JSON, хороший русский). */
+export const NEURO_MODEL = (process.env.NEURO_MODEL ?? 'google/gemini-2.5-flash-lite').trim()
 /** Включить LLM-фильтрацию заказов (расход токенов). По умолчанию выключено. */
 export const NEURO_FILTER = process.env.NEURO_FILTER === '1'
 

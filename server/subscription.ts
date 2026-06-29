@@ -214,6 +214,26 @@ export function grantSubscription(telegramId: number, days: number, tier: 'base'
   return true
 }
 
+/** Продлевает подписку на N дней БЕЗ сокращения (добавляет к текущему сроку), сохраняя тариф. */
+export function extendSubscription(telegramId: number, days: number): boolean {
+  return updateDb((db) => {
+    const user = db.users.find((item) => item.telegramId === telegramId)
+    if (!user) return false
+    const now = Date.now()
+    const cur = user.subscription
+    const from = cur?.active && cur.until > now ? cur.until : now
+    user.subscription = {
+      active: true,
+      until: from + Math.max(1, days) * 24 * 60 * 60 * 1000,
+      period: cur?.period || `bonus_${days}d`,
+      tier: cur?.tier ?? 'base',
+      source: cur?.source ?? 'tribute',
+      updatedAt: now,
+    }
+    return true
+  })
+}
+
 /** Ручной отзыв подписки админом. */
 export function revokeSubscription(telegramId: number): boolean {
   return updateDb((db) => {

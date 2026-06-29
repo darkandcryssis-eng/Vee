@@ -11,7 +11,7 @@ import {
   PORT,
   PUBLIC_URL,
 } from './config'
-import { readDb, updateDb, getSessionSecret, type AuthUser } from './db'
+import { readDb, updateDb, getSessionSecret, deleteUser, type AuthUser } from './db'
 import {
   hashPin,
   isValidPinFormat,
@@ -21,8 +21,9 @@ import {
   verifySession,
   type SessionPayload,
 } from './auth'
-import { parseAllOrders, getLastParsedOrders, getOrdersMeta } from './orders'
-import { fetchTelegramAvatar, getBotUsername, startBot, broadcastMessage, notifySubscriptionActivated } from './telegram'
+import { parseAllOrders, getLastParsedOrders, getOrdersMeta, type BackendOrder } from './orders'
+import { getBloggers } from './bloggers'
+import { fetchTelegramAvatar, getBotUsername, startBot, broadcastMessage, notifySubscriptionActivated, sendSupportReply, submitUserSupportMessage } from './telegram'
 import {
   applyTributeEvent,
   hasActiveSubscription,
@@ -33,7 +34,7 @@ import {
   revokeSubscription,
 } from './subscription'
 import { computeScore, levelFromScore, ARENA_COOLDOWN_MS, ARENA_DAILY_CAP, arenaDayKey } from './scoring'
-import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CLIENT_COACH_SYSTEM, NEURO_CHAT_SYSTEM, generateResponse, analyzeOrderRisk, improveProfile, type ChatMsg } from './neuro'
+import { neuroChat, NEURO_CLIENT_SYSTEM, NEURO_CLIENT_COACH_SYSTEM, NEURO_CHAT_SYSTEM, generateResponse, analyzeOrderRisk, improveProfile, synthesizeSpeech, type ChatMsg } from './neuro'
 import { neuroConfigured } from './config'
 import crypto from 'node:crypto'
 import type { ArenaStats, MarketListing } from './db'
@@ -100,8 +101,17 @@ function requireNeuro(req: AuthedRequest, res: Response, next: NextFunction) {
   return res.status(402).json({ ok: false, error: 'pro_required', proUrl: TRIBUTE_PRO_SUBSCRIBE_URL })
 }
 
-/** Дневной лимит сообщений «Нейро» на пользователя (бережём токены ИИ). */
-const NEURO_DAILY_LIMIT = 50
+/** Дневные лимиты сообщений «Нейро» по режимам + озвучка (бережём токены ИИ). */
+const NEURO_CHAT_LIMIT = 200
+const NEURO_CLIENT_LIMIT = 100
+const NEURO_TTS_LIMIT = 50
+/** Текущее использование за сегодня (с авто-сбросом по дате). */
+function neuroUsageToday(u: AuthUser): { chat: number; client: number; tts: number } {
+  const today = new Date().toISOString().slice(0, 10)
+  const nu = u.neuroUsage
+  if (!nu || nu.day !== today) return { chat: 0, client: 0, tts: 0 }
+  return { chat: nu.chat ?? 0, client: nu.client ?? 0, tts: nu.tts ?? 0 }
+}
 
 /** Доступ только владельцу/админу (по SUBSCRIPTION_OWNER_IDS). */
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
@@ -313,11 +323,85 @@ app.get('/api/auth/me', requireSession(1), (req: AuthedRequest, res: Response) =
 // ============================================================
 app.get('/api/orders', requireSession(2), requireSubscription, async (_req: Request, res: Response) => {
   try {
+    const scam = new Set(readDb().scamReports ?? [])
+    const withScam = (list: BackendOrder[]) =>
+      scam.size ? list.map((o) => (scam.has(o.id) ? { ...o, scam: true } : o)) : list
+    // Если лента уже распарсена — отдаём мгновенно, а обновление гоним в фоне (не блокируем вход).
+    const cached = getLastParsedOrders()
+    if (cached.length) {
+      res.json({ ok: true, orders: withScam(cached) })
+      void parseAllOrders().catch(() => {})
+      return
+    }
     const orders = await parseAllOrders()
-    res.json({ ok: true, orders })
+    res.json({ ok: true, orders: withScam(orders) })
   } catch {
     res.status(502).json({ ok: false, error: 'parse_failed', orders: [] })
   }
+})
+
+// Пометить заказ как скам (видно всем пользователям). Снимается повторным вызовом.
+app.post('/api/orders/report', requireSession(2), requireSubscription, (req: AuthedRequest, res: Response) => {
+  const orderId = String(req.body?.orderId ?? '').trim()
+  if (!orderId) return res.status(400).json({ ok: false, error: 'bad_request' })
+  const undo = req.body?.undo === true
+  const result = updateDb((db) => {
+    if (!db.scamReports) db.scamReports = []
+    const has = db.scamReports.includes(orderId)
+    if (undo) {
+      db.scamReports = db.scamReports.filter((id) => id !== orderId)
+      return false
+    }
+    if (!has) db.scamReports.push(orderId)
+    return true
+  })
+  res.json({ ok: true, scam: result })
+})
+
+// ============================================================
+//  BLOGGERS: лидген клиентов с YouTube (по подписке)
+// ============================================================
+app.get('/api/bloggers', requireSession(2), requireSubscription, async (_req: Request, res: Response) => {
+  try {
+    const { bloggers, configured, building } = await getBloggers()
+    res.json({ ok: true, configured, building, bloggers })
+  } catch {
+    res.status(502).json({ ok: false, error: 'parse_failed', configured: true, building: false, bloggers: [] })
+  }
+})
+
+// ============================================================
+//  REFERRAL: реферальная ссылка и счётчик приглашённых
+// ============================================================
+app.get('/api/referral', requireSession(2), async (req: AuthedRequest, res: Response) => {
+  const me = req.authUser!
+  const botUsername = await getBotUsername().catch(() => '')
+  const invited = readDb().users.filter((u) => u.referredBy === me.telegramId).length
+  const link = botUsername ? `https://t.me/${botUsername}?start=ref_${me.telegramId}` : ''
+  res.json({ ok: true, link, invited, bonusDays: 7 })
+})
+
+// ============================================================
+//  SUPPORT: чат поддержки внутри мини-аппа (пользователь ↔ оператор)
+// ============================================================
+app.get('/api/support/thread', requireSession(2), (req: AuthedRequest, res: Response) => {
+  const me = req.authUser!
+  const all = Array.isArray(readDb().supportMessages) ? readDb().supportMessages! : []
+  const messages = all
+    .filter((m) => m.telegramId === me.telegramId)
+    .sort((a, b) => a.at - b.at)
+    .map((m) => ({ id: m.id, from: m.from, text: m.text, at: m.at }))
+  res.json({ ok: true, messages })
+})
+
+app.post('/api/support/message', requireSession(2), async (req: AuthedRequest, res: Response) => {
+  const me = req.authUser!
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
+  if (!text) return res.status(400).json({ ok: false, error: 'empty' })
+  if (text.length > 2000) return res.status(400).json({ ok: false, error: 'too_long' })
+  const ok = await submitUserSupportMessage(me.telegramId, text).catch(() => false)
+  if (!ok) return res.status(500).json({ ok: false, error: 'failed' })
+  res.json({ ok: true })
 })
 
 // ============================================================
@@ -355,14 +439,21 @@ app.get('/api/admin/overview', requireSession(2), requireAdmin, async (_req: Req
       .slice()
       .sort((a, b) => Math.max(b.lastLoginAt ?? 0, b.subscription?.updatedAt ?? 0) - Math.max(a.lastLoginAt ?? 0, a.subscription?.updatedAt ?? 0))
       .slice(0, 20)
-      .map((u) => ({
-        telegramId: u.telegramId,
-        username: u.username,
-        firstName: u.firstName,
-        subscribed: hasActiveSubscription(u),
-        until: u.subscription?.until ?? 0,
-        lastLoginAt: u.lastLoginAt ?? 0,
-      })),
+      .map((u) => {
+        const active = hasActiveSubscription(u)
+        const owner = SUBSCRIPTION_OWNER_IDS.includes(u.telegramId)
+        const tier = owner ? 'owner' : !active ? 'none' : u.subscription?.tier === 'pro' ? 'pro' : 'base'
+        return {
+          telegramId: u.telegramId,
+          username: u.username,
+          firstName: u.firstName,
+          subscribed: active,
+          tier,
+          trial: !owner && active && u.subscription?.source === 'trial',
+          until: u.subscription?.until ?? 0,
+          lastLoginAt: u.lastLoginAt ?? 0,
+        }
+      }),
   })
 })
 
@@ -403,6 +494,67 @@ app.post('/api/admin/revoke', requireSession(2), requireAdmin, (req: Request, re
   if (!telegramId) return res.status(404).json({ ok: false, error: 'user_not_found' })
   const done = revokeSubscription(telegramId)
   res.json({ ok: done, telegramId, error: done ? undefined : 'not_found' })
+})
+
+// ---- Полное удаление пользователя: при следующем входе он считается новым ----
+app.post('/api/admin/delete-user', requireSession(2), requireAdmin, (req: Request, res: Response) => {
+  const { id: telegramId, username } = resolveTelegramId(req.body?.identifier ?? req.body?.telegramId)
+  if (!telegramId) return res.status(404).json({ ok: false, error: 'user_not_found' })
+  const done = deleteUser(telegramId)
+  res.json({ ok: done, telegramId, username, error: done ? undefined : 'user_not_found' })
+})
+
+// ---- Поддержка: список диалогов и сообщений (для админ-панели) ----
+app.get('/api/admin/support', requireSession(2), requireAdmin, (_req: Request, res: Response) => {
+  const db = readDb()
+  const all = Array.isArray(db.supportMessages) ? db.supportMessages : []
+  // Группируем по пользователю; для каждого — последнее сообщение и кол-во непрочитанных от юзера.
+  const byUser = new Map<number, typeof all>()
+  for (const m of all) {
+    const list = byUser.get(m.telegramId) ?? []
+    list.push(m)
+    byUser.set(m.telegramId, list)
+  }
+  const conversations = Array.from(byUser.entries())
+    .map(([telegramId, msgs]) => {
+      const sorted = msgs.slice().sort((a, b) => a.at - b.at)
+      const last = sorted[sorted.length - 1]
+      const user = db.users.find((u) => u.telegramId === telegramId)
+      return {
+        telegramId,
+        username: last.username || user?.username || '',
+        firstName: last.firstName || user?.firstName || '',
+        lastText: last.text,
+        lastAt: last.at,
+        lastFrom: last.from,
+        unread: sorted.filter((x) => x.from === 'user' && !x.read).length,
+        messages: sorted.map((x) => ({ id: x.id, from: x.from, text: x.text, at: x.at })),
+      }
+    })
+    .sort((a, b) => b.lastAt - a.lastAt)
+  res.json({ ok: true, conversations })
+})
+
+// ---- Поддержка: отметить диалог прочитанным ----
+app.post('/api/admin/support/read', requireSession(2), requireAdmin, (req: Request, res: Response) => {
+  const telegramId = Number(req.body?.telegramId)
+  if (!Number.isFinite(telegramId)) return res.status(400).json({ ok: false, error: 'bad_request' })
+  updateDb((db) => {
+    for (const m of db.supportMessages ?? []) {
+      if (m.telegramId === telegramId && m.from === 'user') m.read = true
+    }
+  })
+  res.json({ ok: true })
+})
+
+// ---- Поддержка: ответ оператора пользователю (через бота) ----
+app.post('/api/admin/support/reply', requireSession(2), requireAdmin, async (req: Request, res: Response) => {
+  const telegramId = Number(req.body?.telegramId)
+  const text = typeof req.body?.text === 'string' ? req.body.text.trim() : ''
+  if (!Number.isFinite(telegramId) || !text) return res.status(400).json({ ok: false, error: 'bad_request' })
+  const sent = await sendSupportReply(telegramId, text).catch(() => false)
+  if (!sent) return res.status(502).json({ ok: false, error: 'send_failed' })
+  res.json({ ok: true })
 })
 
 // ============================================================
@@ -598,6 +750,7 @@ app.get('/api/notify-prefs', requireSession(2), requireSubscription, (req: Authe
     ok: true,
     pushEnabled: u.pushEnabled !== false,
     niches: Array.isArray(u.notifyNiches) ? u.notifyNiches : [],
+    minBudget: Math.max(0, Number(u.notifyMinBudget) || 0),
     available: NOTIFY_NICHES,
     pro: hasNeuroAccess(u),
   })
@@ -606,11 +759,16 @@ app.get('/api/notify-prefs', requireSession(2), requireSubscription, (req: Authe
 app.post('/api/notify-prefs', requireSession(2), requireNeuro, (req: AuthedRequest, res: Response) => {
   const raw = Array.isArray(req.body?.niches) ? req.body.niches : []
   const niches = raw.map((n: unknown) => String(n)).filter((n: string) => NOTIFY_NICHES.includes(n))
+  const hasMin = req.body?.minBudget !== undefined
+  const minBudget = Math.max(0, Math.min(1_000_000, Math.round(Number(req.body?.minBudget) || 0)))
   updateDb((db) => {
     const item = db.users.find((u) => u.telegramId === req.authUser!.telegramId)
-    if (item) item.notifyNiches = niches
+    if (item) {
+      item.notifyNiches = niches
+      if (hasMin) item.notifyMinBudget = minBudget
+    }
   })
-  res.json({ ok: true, niches })
+  res.json({ ok: true, niches, minBudget })
 })
 
 app.get('/api/status', async (_req: Request, res: Response) => {
@@ -637,11 +795,11 @@ const FEED_TERMS: Record<string, string[]> = {
   Цветокор: ['цветокор', 'колор', 'грейдинг'],
 }
 
-/** Ищет в текущей ленте заказы под запрос пользователя. Возвращает форматированный список или ''. */
-function searchFeedForQuery(query: string): string {
+/** Ищет в текущей ленте заказы под запрос пользователя. Возвращает массив подходящих заказов. */
+function findFeedOrders(query: string): BackendOrder[] {
   const q = query.toLowerCase()
   const orders = getLastParsedOrders()
-  if (!orders.length) return ''
+  if (!orders.length) return []
   // Собираем ключевые слова из распознанных тем + отдельные длинные слова запроса.
   const matchedTerms = new Set<string>()
   for (const terms of Object.values(FEED_TERMS)) {
@@ -655,12 +813,15 @@ function searchFeedForQuery(query: string): string {
       return arr.some((t) => hay.includes(t))
     })
   }
-  result = result.slice(0, 8)
-  if (!result.length) return ''
-  return result
+  return result.slice(0, 6)
+}
+
+/** Краткий текстовый список заказов — для контекста модели (чтобы комментировала по делу). */
+function formatFeedOrders(orders: BackendOrder[]): string {
+  return orders
     .map((o, i) => {
       const budget = o.budget ? `${o.budget.toLocaleString('ru')} ₽` : 'бюджет не указан'
-      return `${i + 1}. ${o.title} — ${budget} · ${o.customerName}\n${o.url}`
+      return `${i + 1}. ${o.title} — ${budget} · ${o.customerName}`
     })
     .join('\n')
 }
@@ -675,27 +836,35 @@ function isFeedQuery(text: string): boolean {
 
 app.get('/api/neuro/usage', requireSession(2), requireNeuro, (req: AuthedRequest, res: Response) => {
   const me = req.authUser!
-  const today = new Date().toISOString().slice(0, 10)
   const unlimited = SUBSCRIPTION_OWNER_IDS.includes(me.telegramId)
-  const used = me.neuroUsage && me.neuroUsage.day === today ? me.neuroUsage.count : 0
-  res.json({ ok: true, used, limit: NEURO_DAILY_LIMIT, unlimited })
+  const u = neuroUsageToday(me)
+  res.json({
+    ok: true,
+    unlimited,
+    chat: { used: u.chat, limit: NEURO_CHAT_LIMIT },
+    client: { used: u.client, limit: NEURO_CLIENT_LIMIT },
+  })
 })
 
 app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
   if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
 
-  // Дневной лимит сообщений «Нейро» — бережём токены. Владельцу — без лимита.
+  // Дневной лимит сообщений «Нейро» по режимам — бережём токены. Владельцу — без лимита.
   const me = req.authUser!
   const today = new Date().toISOString().slice(0, 10)
   const ownerUnlimited = SUBSCRIPTION_OWNER_IDS.includes(me.telegramId)
-  const usedToday = me.neuroUsage && me.neuroUsage.day === today ? me.neuroUsage.count : 0
-  if (!ownerUnlimited && usedToday >= NEURO_DAILY_LIMIT) {
-    return res
-      .status(429)
-      .json({ ok: false, error: 'limit_reached', usage: { used: usedToday, limit: NEURO_DAILY_LIMIT, unlimited: false } })
+  const mode = req.body?.mode === 'chat' ? 'chat' : 'client'
+  const limit = mode === 'chat' ? NEURO_CHAT_LIMIT : NEURO_CLIENT_LIMIT
+  const usage0 = neuroUsageToday(me)
+  const usageBlock = () => ({
+    unlimited: ownerUnlimited,
+    chat: { used: usage0.chat, limit: NEURO_CHAT_LIMIT },
+    client: { used: usage0.client, limit: NEURO_CLIENT_LIMIT },
+  })
+  if (!ownerUnlimited && usage0[mode] >= limit) {
+    return res.status(429).json({ ok: false, error: 'limit_reached', usage: usageBlock() })
   }
 
-  const mode = req.body?.mode === 'chat' ? 'chat' : 'client'
   const coach = mode === 'client' && req.body?.coach === true
   const rawHistory = Array.isArray(req.body?.messages) ? req.body.messages : []
   const history: ChatMsg[] = rawHistory
@@ -710,14 +879,15 @@ app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedR
   const messages: ChatMsg[] = [{ role: 'system', content: mode === 'chat' ? NEURO_CHAT_SYSTEM : clientSystem }]
 
   // В режиме «чат»: если пользователь просит найти заказы — подмешиваем реальные из ленты.
+  let foundOrders: BackendOrder[] = []
   if (mode === 'chat') {
     const lastUser = [...history].reverse().find((m) => m.role === 'user')
     if (lastUser && isFeedQuery(lastUser.content)) {
-      const found = searchFeedForQuery(lastUser.content)
+      foundOrders = findFeedOrders(lastUser.content)
       messages.push({
         role: 'system',
-        content: found
-          ? `Это РЕАЛЬНЫЕ заказы из живой ленты KantHUB по запросу пользователя. Покажи подходящие списком с ссылками, кратко прокомментируй. НЕ выдумывай других заказов и ссылок:\n\n${found}`
+        content: foundOrders.length
+          ? `Это РЕАЛЬНЫЕ заказы из живой ленты KantHUB по запросу пользователя — они уже показаны пользователю отдельными карточками под твоим ответом. НЕ дублируй их списком и НЕ вставляй ссылки. Просто коротко (1–3 предложения) прокомментируй подборку: на что обратить внимание, какой брать. НЕ выдумывай других заказов:\n\n${formatFeedOrders(foundOrders)}`
           : 'В текущей ленте KantHUB нет подходящих заказов по этому запросу. Честно скажи об этом и предложи зайти позже или открыть вкладку «Заказы». Не выдумывай заказы.',
       })
     }
@@ -735,19 +905,69 @@ app.post('/api/neuro/chat', requireSession(2), requireNeuro, async (req: AuthedR
   if (!reply) reply = await neuroChat(messages, genOpts)
   if (!reply) return res.status(502).json({ ok: false, error: 'neuro_failed' })
 
-  // Засчитываем сообщение в дневной лимит (кроме владельца) и возвращаем актуальный остаток.
-  let used = usedToday
+  // Засчитываем сообщение в дневной лимит режима (кроме владельца) и возвращаем актуальный остаток.
+  const usageOut = usageBlock()
   if (!ownerUnlimited) {
     updateDb((db) => {
       const u = db.users.find((x) => x.telegramId === me.telegramId)
       if (u) {
-        const base = u.neuroUsage && u.neuroUsage.day === today ? u.neuroUsage.count : 0
-        u.neuroUsage = { day: today, count: base + 1 }
+        const cur = u.neuroUsage && u.neuroUsage.day === today ? u.neuroUsage : { day: today, chat: 0, client: 0, tts: 0 }
+        const next = {
+          day: today,
+          chat: cur.chat ?? 0,
+          client: cur.client ?? 0,
+          tts: cur.tts ?? 0,
+        }
+        next[mode] = (next[mode] ?? 0) + 1
+        u.neuroUsage = next
       }
     })
-    used = usedToday + 1
+    usageOut[mode] = { used: usage0[mode] + 1, limit }
   }
-  res.json({ ok: true, reply, usage: { used, limit: NEURO_DAILY_LIMIT, unlimited: ownerUnlimited } })
+  // Вытаскиваем служебную строку «СЛЕДУЮЩИЕ: …» с подсказками-продолжениями (только чат).
+  let followups: string[] = []
+  if (mode === 'chat') {
+    const m = reply.match(/^[ \t]*СЛЕДУЮЩИЕ:\s*(.+)$/im)
+    if (m) {
+      followups = m[1]
+        .split('|')
+        .map((s) => s.trim().replace(/^[«"']+|[»"']+$/g, ''))
+        .filter((s) => s.length > 1 && s.length <= 80)
+        .slice(0, 3)
+      reply = reply.replace(m[0], '').trim()
+    }
+  }
+
+  // Помечаем найденные заказы как скам, если они в списке репортов (как и в /api/orders).
+  const scamSet = new Set(readDb().scamReports ?? [])
+  const ordersOut = foundOrders.map((o) => (scamSet.has(o.id) ? { ...o, scam: true } : o))
+  res.json({ ok: true, reply, orders: ordersOut, followups, usage: usageOut })
+})
+
+// ---- PRO: озвучка реплики (TTS через аудио-модель) ----
+app.post('/api/neuro/speak', requireSession(2), requireNeuro, async (req: AuthedRequest, res: Response) => {
+  if (!neuroConfigured()) return res.status(503).json({ ok: false, error: 'neuro_not_configured' })
+  const me = req.authUser!
+  const today = new Date().toISOString().slice(0, 10)
+  const ownerUnlimited = SUBSCRIPTION_OWNER_IDS.includes(me.telegramId)
+  const u0 = neuroUsageToday(me)
+  if (!ownerUnlimited && u0.tts >= NEURO_TTS_LIMIT) {
+    return res.status(429).json({ ok: false, error: 'tts_limit' })
+  }
+  const text = String(req.body?.text ?? '').slice(0, 1200).trim()
+  if (!text) return res.status(400).json({ ok: false, error: 'no_text' })
+  const audio = await synthesizeSpeech(text)
+  if (!audio) return res.status(502).json({ ok: false, error: 'tts_failed' })
+  if (!ownerUnlimited) {
+    updateDb((db) => {
+      const x = db.users.find((y) => y.telegramId === me.telegramId)
+      if (x) {
+        const cur = x.neuroUsage && x.neuroUsage.day === today ? x.neuroUsage : { day: today, chat: 0, client: 0, tts: 0 }
+        x.neuroUsage = { day: today, chat: cur.chat ?? 0, client: cur.client ?? 0, tts: (cur.tts ?? 0) + 1 }
+      }
+    })
+  }
+  res.json({ ok: true, audio: audio.data, mime: audio.mime })
 })
 
 // ---- PRO: AI-отклик под заказ ----
@@ -761,6 +981,7 @@ app.post('/api/neuro/respond', requireSession(2), requireNeuro, async (req: Auth
     budget: Math.max(0, Math.round(Number(o.budget) || 0)),
     niche: String(o.niche ?? '').slice(0, 60),
     recommended: Math.max(0, Math.round(Number(o.recommended) || 0)),
+    language: o.language === 'en' ? ('en' as const) : ('ru' as const),
   }
   if (!order.title && !order.description) return res.status(400).json({ ok: false, error: 'no_order' })
   const profile = {
@@ -768,7 +989,8 @@ app.post('/api/neuro/respond', requireSession(2), requireNeuro, async (req: Auth
     tier: String(p.tier ?? 'novice').slice(0, 20),
     name: String(p.name ?? '').slice(0, 40),
   }
-  const result = await generateResponse(order, profile)
+  const style = String(req.body?.style ?? '').slice(0, 20)
+  const result = await generateResponse(order, profile, style)
   if (!result) return res.status(502).json({ ok: false, error: 'neuro_failed' })
   res.json({ ok: true, ...result })
 })
@@ -836,6 +1058,8 @@ if (fs.existsSync(DIST_DIR)) {
   app.use(express.static(DIST_DIR, { index: false, maxAge: '1h' }))
   app.get('*', (req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api/')) return next()
+    // index.html не кешируем — иначе Telegram держит старую версию мини-аппа после деплоя.
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
     res.sendFile(path.join(DIST_DIR, 'index.html'))
   })
 } else if (IS_PRODUCTION) {

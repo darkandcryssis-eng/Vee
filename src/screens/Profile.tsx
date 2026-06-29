@@ -2,12 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import { EXCHANGES, EXPERIENCE_STATUSES, experienceStatus } from '@/data/catalog'
 import { useStore } from '@/store/useStore'
 import { levelFromScore, scoreFrom } from '@/data/templates'
-import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconBell, IconStar } from '@/components/icons'
-import { fetchMe, pinChange, setBiometric, setPush, type SecurityState, type SubscriptionState } from '@/lib/api'
-import { biometricAvailable, enableBiometricWithPin, haptic } from '@/lib/telegram'
+import { IconBolt, IconShield, IconUser, IconGear, IconCheck, IconStar, IconCoins, IconFx, IconShare } from '@/components/icons'
+import { fetchMe, pinChange, setBiometric, fetchReferral, type SecurityState, type SubscriptionState } from '@/lib/api'
+import { biometricAvailable, enableBiometricWithPin, haptic, shareToTelegram } from '@/lib/telegram'
 import NotifyNichesPicker from '@/components/NotifyNichesPicker'
+import PriceCalculator from '@/components/PriceCalculator'
+import GuidesPanel from '@/components/GuidesPanel'
+import SupportChat from '@/components/SupportChat'
 
 const DAYS = ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС']
+// Ренессанс-палитра плашек статусов: тёплые пигменты (золото→охра→терракота→бронза).
+const LADDER_COLORS = ['#d3ab57', '#c08a52', '#a9744f', '#8f7a4e', '#bd9a5a', '#a98455', '#c2a36a', '#97874f']
 const MONTHS_RU = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря']
 const dayKey = (d: Date) => {
   const z = new Date(d.getTime() - d.getTimezoneOffset() * 60000)
@@ -15,17 +20,15 @@ const dayKey = (d: Date) => {
 }
 
 export default function ProfileScreen() {
-  const [settingsTab, setSettingsTab] = useState<'profile' | 'subscription' | 'security' | 'templates' | 'sources'>('profile')
+  const [settingsTab, setSettingsTab] = useState<'profile' | 'subscription' | 'security' | 'templates' | 'sources' | 'calculator' | 'guides'>('profile')
   const profile = useStore((s) => s.profile)
   const streak = useStore((s) => s.streak)
   const completedOrders = useStore((s) => s.completedOrders)
   const launchLog = useStore((s) => s.launchLog)
   const banned = useStore((s) => s.banned)
   const banReason = useStore((s) => s.banReason)
-  const appOpacity = useStore((s) => s.appOpacity)
-  const responseTemplates = useStore((s) => s.responseTemplates)
-  const updateResponseTemplate = useStore((s) => s.updateResponseTemplate)
-  const setAppOpacity = useStore((s) => s.setAppOpacity)
+  const myTemplate = useStore((s) => s.myTemplate)
+  const setMyTemplate = useStore((s) => s.setMyTemplate)
   const setPushEnabledStore = useStore((s) => s.setPushEnabled)
   const resetAll = useStore((s) => s.resetAll)
   const disabledSources = useStore((s) => s.disabledSources)
@@ -125,14 +128,36 @@ export default function ProfileScreen() {
     })
   }, [settingsTab, security, setPushEnabledStore])
 
-  const togglePush = async () => {
-    if (!security) return
-    const result = await setPush(!security.pushEnabled)
-    if (result.ok && result.security) {
-      haptic('light')
-      setSecurity(result.security)
-      setPushEnabledStore(result.security.pushEnabled)
+  // ---- Реферальная программа ----
+  const notify = useStore((s) => s.notify)
+  const [referral, setReferral] = useState<{ link: string; invited: number; bonusDays: number } | null>(null)
+  useEffect(() => {
+    if (settingsTab !== 'subscription' || referral) return
+    fetchReferral().then(setReferral)
+  }, [settingsTab, referral])
+  const copyRef = async () => {
+    if (!referral?.link) return
+    haptic('light')
+    try {
+      await navigator.clipboard.writeText(referral.link)
+      notify('Ссылка скопирована — отправь другу')
+    } catch {
+      notify('Не удалось скопировать')
     }
+  }
+
+  const shareRef = () => {
+    if (!referral?.link) return
+    haptic('light')
+    const text = `Лови KantHUB — радар фриланс-заказов по видеомонтажу. Заходи по моей ссылке, тебе сразу +${referral.bonusDays ?? 7} дней PRO 🎬`
+    shareToTelegram(referral.link, text)
+  }
+
+  // Чат поддержки внутри мини-аппа.
+  const [supportOpen, setSupportOpen] = useState(false)
+  const openSupport = () => {
+    haptic('light')
+    setSupportOpen(true)
   }
 
   const submitNewPin = async () => {
@@ -217,7 +242,7 @@ export default function ProfileScreen() {
         </div>
 
         <div className="prof-activity">
-          <p className="kicker">ACTIVITY</p>
+          <p className="kicker">АКТИВНОСТЬ</p>
           <h3 className="prof-act-title">Запуски</h3>
           <span className="prof-act-sub">{launch.periodTotal} открытий за период</span>
           <div className="launch-map" onMouseLeave={() => setHovered(null)}>
@@ -324,7 +349,7 @@ export default function ProfileScreen() {
             <div
               key={s.name}
               className={`ladder-step ${i === status.index ? 'cur' : ''} ${i < status.index ? 'passed' : ''}`}
-              style={{ ['--tc' as string]: 'var(--accent)' }}
+              style={{ ['--tc' as string]: LADDER_COLORS[i % LADDER_COLORS.length] }}
             >
               <span className="ladder-rank">{i + 1}/{EXPERIENCE_STATUSES.length}</span>
               <span className="ladder-name">{s.name}</span>
@@ -340,7 +365,7 @@ export default function ProfileScreen() {
           <button className={`set-card ${settingsTab === 'profile' ? 'on' : ''}`} onClick={() => setSettingsTab('profile')}>
             <IconUser width={18} height={18} />
             <b>Профиль</b>
-            <span>Telegram, фон, опыт</span>
+            <span>Telegram, опыт, пуши</span>
           </button>
           <button className={`set-card ${settingsTab === 'subscription' ? 'on' : ''}`} onClick={() => setSettingsTab('subscription')}>
             <IconStar width={18} height={18} />
@@ -354,13 +379,28 @@ export default function ProfileScreen() {
           </button>
           <button className={`set-card ${settingsTab === 'templates' ? 'on' : ''}`} onClick={() => setSettingsTab('templates')}>
             <IconBolt width={18} height={18} />
-            <b>Шаблоны откликов</b>
-            <span>Свои заготовки</span>
+            <b>Мой шаблон</b>
+            <span>Свой текст отклика</span>
           </button>
           <button className={`set-card ${settingsTab === 'sources' ? 'on' : ''}`} onClick={() => setSettingsTab('sources')}>
             <IconGear width={18} height={18} />
             <b>Биржи-источники</b>
-            <span>Какие парсить</span>
+            <span>Откуда брать заказы</span>
+          </button>
+          <button className={`set-card ${settingsTab === 'calculator' ? 'on' : ''}`} onClick={() => setSettingsTab('calculator')}>
+            <IconCoins width={18} height={18} />
+            <b>Калькулятор цены</b>
+            <span>Не продешеви</span>
+          </button>
+          <button className={`set-card ${settingsTab === 'guides' ? 'on' : ''}`} onClick={() => setSettingsTab('guides')}>
+            <IconFx width={18} height={18} />
+            <b>Гайды</b>
+            <span>Фриланс по уму</span>
+          </button>
+          <button className="set-card" onClick={openSupport}>
+            <IconShield width={18} height={18} />
+            <b>Поддержка</b>
+            <span>Чат с оператором</span>
           </button>
         </div>
       </div>
@@ -381,19 +421,6 @@ export default function ProfileScreen() {
               </span>
             </div>
             <div className="settings-controls">
-              <label className="opacity-setting" style={{ ['--op' as string]: `${Math.round(appOpacity * 100)}%` }}>
-                <span>Яркость фона</span>
-                <input
-                  className="opacity-range"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
-                  value={appOpacity}
-                  onChange={(event) => setAppOpacity(Number(event.target.value))}
-                />
-                <b>{Math.round(appOpacity * 100)}%</b>
-              </label>
               <div className="exp-setting">
                 <span>Опыт работы монтажёром</span>
                 <div className="exp-stepper">
@@ -465,15 +492,15 @@ export default function ProfileScreen() {
               <div className="security-status">
                 <IconCheck width={18} height={18} />
                 <div>
-                  <b>{sub.trial ? 'Пробный период' : 'Подписка активна'}</b>
+                  <b>{sub.trial ? 'Подписка Free' : 'Подписка активна'}</b>
                   <span>
                     {sub.trial
-                      ? `Бесплатный доступ ещё ${sub.daysLeft} дн. Оформи подписку, чтобы не потерять радар.`
+                      ? `Free-доступ (всё из PRO, включая Нейро) ещё ${sub.daysLeft} дн. Оформи подписку, чтобы не потерять доступ.`
                       : `Доступ открыт до ${sub.dateStr}. Осталось ${sub.daysLeft} дн.`}
                   </span>
                 </div>
                 <span className="settings-verified">
-                  <IconCheck width={13} height={13} /> {sub.trial ? 'trial' : 'active'}
+                  <IconCheck width={13} height={13} /> {sub.trial ? 'free' : 'active'}
                 </span>
               </div>
             ) : (
@@ -530,6 +557,34 @@ export default function ProfileScreen() {
             {sub.isPro && (
               <div className="settings-note">У тебя тариф PRO — раздел «Нейро» доступен. ✨</div>
             )}
+
+            {/* Реферальная программа */}
+            <div className="ref-card">
+              <div className="ref-head">
+                <IconStar width={16} height={16} />
+                <b>Приведи друга — получи дни</b>
+              </div>
+              <p className="ref-sub">
+                Друг приходит по твоей ссылке → <b>вам обоим +{referral?.bonusDays ?? 7} дней</b> (другу — PRO). Зови сколько хочешь.
+              </p>
+              {referral?.link ? (
+                <>
+                  <div className="ref-link" onClick={copyRef}>
+                    <span>{referral.link}</span>
+                    <button className="ref-copy">Копировать</button>
+                  </div>
+                  <button className="ref-share" onClick={shareRef}>
+                    <IconShare width={16} height={16} />
+                    Поделиться в Telegram
+                  </button>
+                  <div className="ref-stat">
+                    Приглашено друзей: <b>{referral.invited}</b> · начислено <b>{referral.invited * (referral.bonusDays ?? 7)} дн</b>
+                  </div>
+                </>
+              ) : (
+                <p className="settings-note">Ссылка появится после подключения бота.</p>
+              )}
+            </div>
           </div>
         )}
 
@@ -546,17 +601,6 @@ export default function ProfileScreen() {
               <span className="settings-verified">
                 <IconCheck width={13} height={13} /> active
               </span>
-            </div>
-
-            <div className="security-status">
-              <IconBell width={18} height={18} />
-              <div>
-                <b>Пуш-уведомления</b>
-                <span>Новые заказы приходят сообщением от бота</span>
-              </div>
-              <button className={`push-toggle ${security?.pushEnabled ? 'on' : ''}`} onClick={togglePush}>
-                {security?.pushEnabled ? 'Вкл' : 'Выкл'}
-              </button>
             </div>
 
             <label className="security-field">
@@ -590,25 +634,25 @@ export default function ProfileScreen() {
 
         {settingsTab === 'templates' && (
           <div className="template-settings-grid">
-            {responseTemplates.map((template) => (
-              <div key={template.id} className="template-setting">
-                <label>
-                  <span>Название</span>
-                  <input
-                    value={template.name}
-                    onChange={(event) => updateResponseTemplate(template.id, { name: event.target.value })}
-                  />
-                </label>
-                <label>
-                  <span>Текст шаблона</span>
-                  <textarea
-                    value={template.body}
-                    onChange={(event) => updateResponseTemplate(template.id, { body: event.target.value })}
-                    rows={7}
-                  />
-                </label>
-              </div>
-            ))}
+            <div className="template-setting">
+              <p className="settings-note">
+                Свой шаблон отклика — подставляется в поле отклика автоматически. Напиши его так, как тебе удобно.
+              </p>
+              <label>
+                <span>Текст моего шаблона</span>
+                <textarea
+                  value={myTemplate}
+                  placeholder="Здравствуйте! Готов взяться за монтаж — покажу примеры работ и сделаю в срок. Когда удобно обсудить детали?"
+                  onChange={(event) => setMyTemplate(event.target.value)}
+                  rows={8}
+                />
+              </label>
+              {myTemplate && (
+                <button className="btn-ghost" onClick={() => setMyTemplate('')}>
+                  Очистить шаблон
+                </button>
+              )}
+            </div>
           </div>
         )}
 
@@ -639,6 +683,10 @@ export default function ProfileScreen() {
             )}
           </div>
         )}
+
+        {settingsTab === 'calculator' && <PriceCalculator />}
+
+        {settingsTab === 'guides' && <GuidesPanel />}
       </div>
 
       <div className="prof-section">
@@ -646,6 +694,8 @@ export default function ProfileScreen() {
           Выйти из аккаунта
         </button>
       </div>
+
+      {supportOpen && <SupportChat onClose={() => setSupportOpen(false)} />}
     </div>
   )
 }

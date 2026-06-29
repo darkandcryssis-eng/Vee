@@ -1,10 +1,11 @@
-import { getBotToken, PUBLIC_URL, TRIBUTE_SUBSCRIBE_URL, SUPPORT_URL, START_BANNER_URL, PROJECT_ROOT, DIST_DIR, KANT_EMOJI_SET, USE_CUSTOM_EMOJI, SUBSCRIPTION_OWNER_IDS } from './config'
+import { getBotToken, PUBLIC_URL, TRIBUTE_SUBSCRIBE_URL, START_BANNER_URL, PROJECT_ROOT, DIST_DIR, KANT_EMOJI_SET, USE_CUSTOM_EMOJI, SUBSCRIPTION_OWNER_IDS } from './config'
 import fs from 'node:fs'
 import path from 'node:path'
+import crypto from 'node:crypto'
 import { withProxy } from './net'
-import { readDb, writeDb, updateDb, type AuthUser } from './db'
+import { readDb, writeDb, updateDb, type AuthUser, type SupportMessage } from './db'
 import { parseAllOrders, getLastParsedOrders, type BackendOrder } from './orders'
-import { hasActiveSubscription } from './subscription'
+import { hasActiveSubscription, grantSubscription, extendSubscription } from './subscription'
 import { loadKantEmoji, ce, ceId, customEmojiReady, coveredEmojis } from './emoji'
 
 let webhookDeleted = false
@@ -61,14 +62,21 @@ export async function fetchTelegramAvatar(userId: number): Promise<string> {
   if (!fileId) return ''
   const file = await tgApi<{ file_path: string }>('getFile', { file_id: fileId })
   if (!file?.file_path) return ''
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 6000)
   try {
-    const response = await fetch(`https://api.telegram.org/file/bot${getBotToken()}/${file.file_path}`, withProxy({}))
+    const response = await fetch(
+      `https://api.telegram.org/file/bot${getBotToken()}/${file.file_path}`,
+      withProxy({ signal: controller.signal }),
+    )
     if (!response.ok) return ''
     const bytes = Buffer.from(await response.arrayBuffer())
     const mime = file.file_path.endsWith('.png') ? 'image/png' : 'image/jpeg'
     return `data:${mime};base64,${bytes.toString('base64')}`
   } catch {
     return ''
+  } finally {
+    clearTimeout(timer)
   }
 }
 
@@ -129,9 +137,7 @@ function startKeyboard(subscribed: boolean) {
         : mkBtn('Подписка', '🔑', { callback_data: 'subscribe' }),
     )
   }
-  row2.push(
-    SUPPORT_URL ? mkBtn('Поддержка', '🆘', { url: SUPPORT_URL }) : mkBtn('Поддержка', '🆘', { callback_data: 'support' }),
-  )
+  row2.push(mkBtn('Поддержка', '🆘', { callback_data: 'support' }))
   rows.push(row2)
 
   rows.push([
@@ -217,20 +223,23 @@ async function sendStartCard(chatId: number, subscribed: boolean) {
 /** Текст приглашения к подписке с кастом-эмодзи по смыслу. */
 function subscribeText(): string {
   return (
-    `${ce('🔑')} Доступ к радару заказов и рассылке — по подписке KantHUB.\n\n` +
-    'Подписка открывает: живую ленту заказов по монтажу со всех бирж и Telegram-каналов, ' +
-    'мгновенные уведомления о новых заказах и анти-демпинг подсказки по цене.\n\n' +
-    'Оформи подписку кнопкой ниже — доступ откроется автоматически.'
+    `${ce('🔑')} <b>Подписка KantHUB</b>\n\n` +
+    'Открывает полный радар заказов по видеомонтажу:\n' +
+    `${ce('⚡')} живая лента со всех Telegram-каналов, бирж и hh.ru\n` +
+    `${ce('💬')} мгновенные пуши о новых заказах — откликаешься первым\n` +
+    `${ce('🛡')} анти-демпинг и метки скам-заказов\n\n` +
+    'Один взятый заказ окупает подписку надолго. Оформи кнопкой ниже — доступ откроется автоматически.'
   )
 }
 
 /** Текст помощи с кастом-эмодзи по смыслу. */
 function helpText(): string {
   return (
-    'KantHUB ищет заказы по монтажу, Reels, анимации, motion и VFX и подсказывает честную цену.\n\n' +
-    `${ce('🗃')} «Свежие заказы» — быстрая подборка\n` +
-    `${ce('👤')} «Личный кабинет» — мини-приложение с фильтрами, избранным и аналитикой\n` +
-    `${ce('🔑')} «Подписка» — доступ к ленте и уведомлениям`
+    `${ce('✨')} <b>KantHUB</b> — радар заказов по монтажу: Reels, Shorts, motion, VFX и цветокор.\n\n` +
+    `${ce('🗃')} /orders — свежая подборка заказов\n` +
+    `${ce('👤')} Личный кабинет — фильтры, избранное, аналитика, Нейро (PRO)\n` +
+    `${ce('🔑')} /subscribe — оформить или продлить подписку\n` +
+    `${ce('🆘')} /support — связаться с поддержкой прямо в этом чате`
   )
 }
 
@@ -242,7 +251,7 @@ function startCaption(): string {
     `${ce('⚡')} Живая лента заказов\n` +
     `${ce('💬')} Мгновенные уведомления о новых заказах\n` +
     `${ce('💡')} Анти-демпинг: подсказки честной цены\n\n` +
-    'Открой личный кабинет кнопкой ниже.'
+    'Открой личный кабинет кнопкой ниже. Есть вопрос — жми «Поддержка», ответим прямо здесь.'
   )
 }
 
@@ -297,12 +306,119 @@ async function upsertBotUser(message: NonNullable<TgUpdate['message']>): Promise
   })
 }
 
+// ============================================================
+//  Поддержка-чат: тикеты от пользователей → админу, ответы обратно
+// ============================================================
+
+/** Сохраняет сообщение поддержки в БД (от пользователя или от админа). */
+function addSupportMessage(user: AuthUser, from: 'user' | 'admin', text: string): SupportMessage {
+  const msg: SupportMessage = {
+    id: crypto.randomUUID(),
+    telegramId: user.telegramId,
+    username: user.username ?? '',
+    firstName: user.firstName ?? '',
+    from,
+    text,
+    at: Date.now(),
+    read: from === 'admin', // ответы админа сразу «прочитаны»
+  }
+  updateDb((db) => {
+    if (!Array.isArray(db.supportMessages)) db.supportMessages = []
+    db.supportMessages.push(msg)
+    // Держим историю в разумных пределах.
+    if (db.supportMessages.length > 5000) db.supportMessages = db.supportMessages.slice(-5000)
+  })
+  return msg
+}
+
+/** Уведомляет владельцев о новом обращении в поддержку. */
+async function notifyOwnersOfSupportTicket(user: AuthUser, text: string) {
+  const who = user.username ? `@${user.username}` : user.firstName || String(user.telegramId)
+  const preview = text.length > 500 ? `${text.slice(0, 500)}…` : text
+  for (const ownerId of SUBSCRIPTION_OWNER_IDS) {
+    await sendRich(
+      ownerId,
+      `${ce('🆘')} <b>Новое обращение в поддержку</b>\n` +
+        `От: ${who} (<code>${user.telegramId}</code>)\n\n` +
+        `${escapeHtml(preview)}\n\n` +
+        `Открой админ-панель → «Поддержка», чтобы ответить.`,
+      miniAppKeyboard(),
+    ).catch(() => {})
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** Ответ оператора пользователю: сохраняем (видно в мини-аппе) и дублируем в чат бота. Вызывается из админ-панели. */
+export async function sendSupportReply(telegramId: number, text: string): Promise<boolean> {
+  const clean = text.trim()
+  if (!clean) return false
+  const user = readDb().users.find((u) => u.telegramId === telegramId)
+  if (!user) return false
+  addSupportMessage(user, 'admin', clean)
+  // Доставка в чат бота — best-effort: в мини-аппе пользователь и так увидит ответ.
+  void sendRich(user.chatId, `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n${escapeHtml(clean)}`).catch(() => {})
+  return true
+}
+
+/** Пользователь отправил обращение из мини-аппа: сохраняем и уведомляем владельцев. */
+export async function submitUserSupportMessage(telegramId: number, text: string): Promise<boolean> {
+  const clean = text.trim()
+  if (!clean) return false
+  const user = readDb().users.find((u) => u.telegramId === telegramId)
+  if (!user) return false
+  addSupportMessage(user, 'user', clean.slice(0, 2000))
+  await notifyOwnersOfSupportTicket(user, clean).catch(() => {})
+  return true
+}
+
+/** Обрабатывает свободный текст как обращение в поддержку. Возвращает true, если обработано. */
+async function handleSupportText(message: NonNullable<TgUpdate['message']>): Promise<boolean> {
+  const text = (message.text ?? '').trim()
+  if (!text || !message.from) return false
+  const user = await upsertBotUser(message)
+  if (!user) return false
+  addSupportMessage(user, 'user', text)
+  await notifyOwnersOfSupportTicket(user, text)
+  await sendRich(
+    message.chat.id,
+    `${ce('✨')} Спасибо, передал в поддержку. Оператор ответит тебе прямо здесь, в этом чате. Обычно отвечаем в течение дня.`,
+  )
+  return true
+}
+
 async function handleBotMessage(update: TgUpdate) {
   const message = update.message
   if (!message?.text) return
 
   if (isCommand(message.text, 'start')) {
+    const wasNew = !readDb().users.some((u) => u.telegramId === message.from?.id)
     const user = await upsertBotUser(message)
+    // Реферальная программа: /start ref_<id> — фиксируем пригласившего и награждаем обоих.
+    const arg = message.text.trim().split(/\s+/)[1] ?? ''
+    const refMatch = arg.match(/^ref_(\d+)$/)
+    if (wasNew && refMatch && user) {
+      const refId = Number(refMatch[1])
+      const refExists = readDb().users.some((u) => u.telegramId === refId)
+      if (refId && refId !== user.telegramId && refExists) {
+        updateDb((db) => {
+          const x = db.users.find((u) => u.telegramId === user.telegramId)
+          if (x && !x.referredBy) x.referredBy = refId
+        })
+        extendSubscription(refId, 7) // пригласившему +7 дней (без сокращения текущего)
+        grantSubscription(user.telegramId, 7, 'pro') // новому — 7 дней PRO в подарок
+        const refUser = readDb().users.find((u) => u.telegramId === refId)
+        if (refUser) {
+          void sendRich(
+            refUser.chatId,
+            `${ce('🎁')} По твоей ссылке пришёл друг — тебе +7 дней подписки KantHUB! Зови ещё.`,
+            miniAppKeyboard(),
+          )
+        }
+      }
+    }
     // Стираем сообщение пользователя «/start», чтобы осталась только красивая карточка от бота.
     // (В личных чатах бот может удалять входящие сообщения.)
     if (message.message_id) {
@@ -363,6 +479,19 @@ async function handleBotMessage(update: TgUpdate) {
     await sendRich(message.chat.id, helpText(), miniAppKeyboard())
     return
   }
+
+  if (isCommand(message.text, 'support')) {
+    await upsertBotUser(message)
+    await sendRich(
+      message.chat.id,
+      `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n` +
+        'Напиши свой вопрос прямо здесь, одним сообщением — оператор увидит его и ответит тебе в этом чате.',
+    )
+    return
+  }
+
+  // Любой другой текст (не команда) — обращение в поддержку.
+  await handleSupportText(message)
 }
 
 /** Обработка нажатий на инлайн-кнопки /start. */
@@ -382,9 +511,9 @@ async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query'
   if (data === 'support') {
     await sendRich(
       chatId,
-      SUPPORT_URL
-        ? `Поддержка KantHUB: ${SUPPORT_URL}`
-        : 'Поддержка KantHUB: напиши владельцу бота — мы на связи и поможем с доступом и подпиской.',
+      `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n` +
+        'Напиши свой вопрос прямо здесь, одним сообщением — оператор увидит его и ответит тебе в этом чате.\n\n' +
+        'Опиши проблему как можно конкретнее: что не работает, на каком экране, что ожидал. Если вопрос по оплате — укажи дату и способ.',
     )
     return
   }
@@ -445,7 +574,10 @@ export async function notifyUsersAboutFreshOrders(orders: BackendOrder[]) {
     recipients.map((user) => {
       // PRO-фильтр по нишам: если заданы — шлём только заказы выбранных категорий.
       const niches = Array.isArray(user.notifyNiches) ? user.notifyNiches : []
-      const forUser = niches.length ? fresh.filter((o) => niches.includes(o.niche)) : fresh
+      const minBudget = Math.max(0, Number(user.notifyMinBudget) || 0)
+      let forUser = niches.length ? fresh.filter((o) => niches.includes(o.niche)) : fresh
+      // Умный фильтр по цене: только заказы дороже порога (0 — без фильтра, «по договорённости» не режем).
+      if (minBudget > 0) forUser = forUser.filter((o) => o.budget === 0 || o.budget >= minBudget)
       const top = forUser.slice(0, 4)
       if (!top.length) return Promise.resolve(null)
       return tgApi('sendMessage', {
@@ -465,6 +597,7 @@ async function configureBotChrome() {
     commands: [
       { command: 'orders', description: 'Свежие заказы по монтажу' },
       { command: 'subscribe', description: 'Оформить подписку KantHUB' },
+      { command: 'support', description: 'Связаться с поддержкой' },
       { command: 'id', description: 'Показать мой Telegram ID' },
       { command: 'help', description: 'Что умеет KantHUB' },
     ],
@@ -493,6 +626,132 @@ function startFreshOrdersLoop() {
   void tick()
 }
 
+let subLoopTimer: ReturnType<typeof setInterval> | null = null
+
+function expiryReminderText(isPro: boolean, daysLeft: number): string {
+  return (
+    `${ce('⏳')} Твоя подписка KantHUB заканчивается через ${daysLeft} дн.\n\n` +
+    'Если не продлить — ты потеряешь:\n' +
+    `${ce('⚡')} живую ленту заказов и мгновенные уведомления (будешь узнавать о заказах последним)\n` +
+    `${ce('🛡')} подсказки честной цены и метки скама\n` +
+    (isPro ? `${ce('✨')} «Нейро»: AI-отклики, разбор заказов, тренажёр переговоров и базу Блогеров\n` : '') +
+    `\nПродли подписку кнопкой ниже — один взятый заказ окупает её надолго.`
+  )
+}
+
+function weeklyPromoText(): string {
+  return (
+    `${ce('🚀')} KantHUB — все заказы на видеомонтаж в одном месте.\n\n` +
+    `${ce('⚡')} Живая лента из Telegram-каналов, бирж и hh.ru + уведомления, чтобы откликаться первым\n` +
+    `${ce('🛡')} Анти-демпинг и метки скам-заказов\n` +
+    `${ce('✨')} PRO: AI-отклики под заказ, разбор рисков, тренажёр переговоров и база блогеров с контактами\n\n` +
+    `Оформи подписку — один заказ окупает её на месяцы. Не отдавай клиентов тем, кто откликается быстрее.`
+  )
+}
+
+/** Напоминания тем, у кого подписка кончается в ближайшие 2 дня (один раз на период). */
+async function sendExpiryReminders() {
+  const now = Date.now()
+  const soon = 2 * 24 * 60 * 60 * 1000
+  const targets = readDb().users.filter(
+    (u) =>
+      u.pushEnabled !== false &&
+      !SUBSCRIPTION_OWNER_IDS.includes(u.telegramId) &&
+      !!u.subscription?.active &&
+      typeof u.subscription.until === 'number' &&
+      u.subscription.until > now &&
+      u.subscription.until - now <= soon &&
+      u.expiryNoticeUntil !== u.subscription.until,
+  )
+  for (const u of targets) {
+    const until = u.subscription!.until
+    const daysLeft = Math.max(1, Math.ceil((until - now) / 86_400_000))
+    await sendRich(u.chatId, expiryReminderText(u.subscription?.tier === 'pro', daysLeft), subscribeKeyboard()).catch(
+      () => {},
+    )
+    updateDb((d) => {
+      const x = d.users.find((y) => y.telegramId === u.telegramId)
+      if (x) x.expiryNoticeUntil = until
+    })
+  }
+}
+
+/** Еженедельная промо-рассылка по понедельникам (МСК) тем, у кого нет активной подписки. */
+async function maybeWeeklyPromo() {
+  const now = Date.now()
+  const msk = new Date(now + 3 * 60 * 60 * 1000)
+  if (msk.getUTCDay() !== 1) return // только понедельник по МСК
+  const hour = msk.getUTCHours()
+  if (hour < 10 || hour >= 21) return // не беспокоим ночью
+  const db = readDb()
+  if (db.lastWeeklyPromoAt && now - db.lastWeeklyPromoAt < 6 * 24 * 60 * 60 * 1000) return
+  // Помечаем сразу, чтобы не отправить дважды при перекрытии тиков.
+  updateDb((d) => {
+    d.lastWeeklyPromoAt = now
+  })
+  const recipients = readDb().users.filter((u) => u.pushEnabled !== false && !hasActiveSubscription(u))
+  for (const u of recipients) {
+    await sendRich(u.chatId, weeklyPromoText(), subscribeKeyboard()).catch(() => {})
+  }
+}
+
+function startSubscriptionLoop() {
+  if (subLoopTimer || !getBotToken()) return
+  const tick = async () => {
+    try {
+      await sendExpiryReminders()
+    } catch {
+      /* напоминания подождут следующего часа */
+    }
+    try {
+      await maybeWeeklyPromo()
+    } catch {
+      /* промо подождёт */
+    }
+    try {
+      await maybeMorningDigest()
+    } catch {
+      /* дайджест подождёт */
+    }
+  }
+  subLoopTimer = setInterval(() => void tick(), 60 * 60 * 1000) // раз в час
+  void tick()
+}
+
+/** Утренний дайджест по будням/всем дням ~09:00 МСК: сколько свежих заказов по нишам пользователя. */
+async function maybeMorningDigest() {
+  const now = Date.now()
+  const msk = new Date(now + 3 * 60 * 60 * 1000)
+  if (msk.getUTCHours() !== 9) return // окно 09:00–09:59 МСК
+  const db = readDb()
+  if (db.lastMorningDigestAt && now - db.lastMorningDigestAt < 20 * 60 * 60 * 1000) return
+  updateDb((d) => {
+    d.lastMorningDigestAt = now
+  })
+  const fresh = getLastParsedOrders().filter((o) => o.postedMinutesAgo <= 24 * 60)
+  if (!fresh.length) return
+  const recipients = readDb().users.filter((u) => u.pushEnabled !== false && hasActiveSubscription(u))
+  for (const u of recipients) {
+    const niches = Array.isArray(u.notifyNiches) ? u.notifyNiches : []
+    const forUser = niches.length ? fresh.filter((o) => niches.includes(o.niche)) : fresh
+    if (!forUser.length) continue
+    const premium = forUser.filter((o) => o.budget >= 10000).length
+    const text =
+      `${ce('☀️')} Доброе утро! За сутки в ленте ${forUser.length} ${pluralOrders(forUser.length)} по твоим темам` +
+      (premium ? `, из них ${premium} дороже 10 000 ₽` : '') +
+      `.\nЗабери лучшие, пока другие спят.`
+    await sendRich(u.chatId, text, miniAppKeyboard()).catch(() => {})
+  }
+}
+
+function pluralOrders(n: number): string {
+  const m10 = n % 10
+  const m100 = n % 100
+  if (m10 === 1 && m100 !== 11) return 'новый заказ'
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return 'новых заказа'
+  return 'новых заказов'
+}
+
 export function startBot() {
   if (!getBotToken()) {
     console.warn('[KantHUB] TELEGRAM_BOT_TOKEN не задан — бот и пуши отключены.')
@@ -515,13 +774,16 @@ export function startBot() {
     void pollBotUpdatesOnce()
   }
   startFreshOrdersLoop()
+  startSubscriptionLoop()
 }
 
 export function stopBot() {
   if (botLoopTimer) clearInterval(botLoopTimer)
   if (freshOrdersTimer) clearInterval(freshOrdersTimer)
+  if (subLoopTimer) clearInterval(subLoopTimer)
   botLoopTimer = null
   freshOrdersTimer = null
+  subLoopTimer = null
 }
 
 /** Уведомляет пользователя, что подписка активирована (после оплаты в Tribute). */

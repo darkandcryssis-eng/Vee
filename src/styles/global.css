@@ -1,42 +1,40 @@
 :root {
-  /* ===== KANT SYSTEM — airy minimal (скиллы: Spacious · Elegant · Bento · Sleek) ===== */
-  /* Нейтральная графитовая база — без цветного подтона, «дорого» и спокойно. */
-  --bg-0: #0b0b0d;
-  --bg-1: #101013;
-  --bg-2: #16161a;
-  --surface: #16161a;
-  --surface-2: #1e1e23;
-  --surface-3: #2a2a31;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  /* ===== EDITIONS MODE — кинематографичный тёмный (clean glass · sans · luminous accent) ===== */
+  --bg-0: #08080b;
+  --bg-1: #101015;
+  --bg-2: #16161c;
+  --surface: #101015;
+  --surface-2: #17171e;
+  --surface-3: #21212a;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
 
-  --text-0: #f6f6f7;
-  --text-1: #b9b9c1;
-  --text-2: #86868f;
-  --text-3: #5b5b65;
-  --text-dim: #a8a8b1;
+  --text-0: #f4f4f7;
+  --text-1: #c4c4cd;
+  --text-2: #8b8b96;
+  --text-3: #5e5e69;
+  --text-dim: #a6a6b1;
 
-  /* Сдержанный синий акцент — primary из скиллов (#3B82F6). Используется точечно, без свечений. */
-  --accent: #3b82f6;
-  --accent-2: #60a5fa;
-  --accent-soft: rgba(59, 130, 246, 0.13);
-  --accent-glow: rgba(59, 130, 246, 0.0);
+  /* Люминесцентный акцент — антикварное золото (под ренессанс-издание). */
+  --accent: #d3ab57;
+  --accent-2: #e7c885;
+  --accent-soft: rgba(211, 171, 87, 0.16);
+  --accent-glow: rgba(211, 171, 87, 0.5);
 
-  /* Семантика — токены скиллов, осветлены под тёмный фон (контраст AA). */
-  --green: #22c55e;
-  --green-soft: rgba(34, 197, 94, 0.13);
-  --amber: #f59e0b;
-  --amber-soft: rgba(245, 158, 11, 0.13);
-  --red: #ef4444;
-  --red-soft: rgba(239, 68, 68, 0.13);
-  --cyan: #38bdf8;
-  --cyan-soft: rgba(56, 189, 248, 0.13);
+  --green: #7fd1a6;
+  --green-soft: rgba(127, 209, 166, 0.14);
+  --amber: #e0b15f;
+  --amber-soft: rgba(224, 177, 95, 0.14);
+  --red: #e5736f;
+  --red-soft: rgba(229, 115, 111, 0.14);
+  --cyan: #76b8c9;
+  --cyan-soft: rgba(118, 184, 201, 0.14);
 
-  /* Радиусы: мягкие (bento), контролы 10 / карточки 16-20. */
-  --radius-sm: 8px;
-  --radius: 10px;
-  --radius-lg: 16px;
-  --radius-xl: 20px;
+  /* Радиусы: Editions — мягкие, современные. */
+  --radius-sm: 10px;
+  --radius: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
 
   /* Сетка отступов 8pt. */
   --sp-1: 4px;
@@ -49,28 +47,35 @@
   --sp-10: 40px;
   --sp-12: 48px;
 
-  /* Типошкала (Elegant/Spacious): 12/14/16/18/24/32/40. */
+  /* Типошкала. */
   --fs-xs: 12px;
   --fs-sm: 14px;
-  --fs-md: 16px;
+  --fs-md: 15px;
   --fs-lg: 18px;
   --fs-xl: 24px;
   --fs-2xl: 32px;
   --fs-3xl: 40px;
 
+  /* Шрифты Editions: плотный гротеск-сан-сериф (Inter) для всего, mono для чисел. */
   --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
-  /* Тонкие, мягкие тени (Sleek: subtle interactions). */
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
-  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.3);
-  --shadow-soft: 0 16px 48px rgba(0, 0, 0, 0.36);
-  --shadow-glow: 0 0 28px var(--accent-glow);
+  /* Текстуры: в Editions панели чистые (без бумаги). --paper оставлен для светлой темы. */
+  --paper: url(/assets/grunge.png);
+  --paper-soft: none;
+  --gears: url(/assets/gears.png);
+  --butterfly: url(/assets/butterfly.png);
 
-  --glass: rgba(255, 255, 255, 0.035);
-  --glass-strong: rgba(255, 255, 255, 0.055);
-  --glass-border: rgba(255, 255, 255, 0.07);
-  --blur: 14px;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 10px 30px rgba(0, 0, 0, 0.5);
+  --shadow-soft: 0 24px 70px rgba(0, 0, 0, 0.62);
+  --shadow-glow: 0 0 40px var(--accent-glow);
+
+  --glass: rgba(255, 255, 255, 0.045);
+  --glass-strong: rgba(255, 255, 255, 0.07);
+  --glass-border: rgba(255, 255, 255, 0.1);
+  --blur: 16px;
   --blur-sm: 10px;
 
   --header-h: 64px;
@@ -93,8 +98,12 @@ body {
   font-size: var(--fs-md);
   font-weight: 400;
   line-height: 1.6;
-  letter-spacing: -0.005em;
-  background: var(--bg-0);
+  letter-spacing: 0.1px;
+  background-color: var(--bg-0);
+  background-image: var(--paper-soft);
+  background-blend-mode: soft-light;
+  background-attachment: fixed;
+  background-position: center;
   color: var(--text-0);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
@@ -108,6 +117,14 @@ button {
   border: none;
   background: none;
   color: inherit;
+  /* Убирает ~300мс задержку тапа на мобильных (двойной тап для зума),
+     из-за которой кнопки «не сразу прокликиваются». */
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+a,
+[role='button'] {
+  touch-action: manipulation;
 }
 
 /* Видимый фокус с клавиатуры — требование дизайн-скиллов (WCAG 2.2 AA). */
@@ -148,29 +165,42 @@ textarea {
   background-clip: padding-box;
 }
 
-/* ---- Display headings (Инструменты workspace style) ---- */
+/* ---- Display headings (Editions: крупный плотный гротеск) ---- */
 .kicker {
-  font-family: var(--font-mono);
+  font-family: var(--font);
   font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--text-3);
+  color: var(--accent);
 }
 
 .display-title {
-  font-size: clamp(32px, 5vw, 44px);
-  font-weight: 600;
-  line-height: 1.05;
-  letter-spacing: -0.025em;
+  font-family: var(--font-display);
+  font-size: clamp(40px, 9vw, 72px);
+  font-weight: 800;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  text-transform: none;
+  text-wrap: balance;
+  color: var(--text-0);
 }
 .display-title em {
   display: block;
   font-style: normal;
-  font-weight: 400;
-  font-size: clamp(22px, 3.4vw, 30px);
-  letter-spacing: -0.02em;
+  font-weight: 500;
+  text-transform: none;
+  font-size: clamp(16px, 3vw, 22px);
+  letter-spacing: -0.01em;
   color: var(--text-2);
+  margin-top: 6px;
+}
+
+/* Декоративный пунктирный разделитель. */
+.dotted-rule {
+  border: 0;
+  border-top: 1px solid var(--border-strong);
+  margin: 18px 0;
 }
 
 /* ---- Utility ---- */
@@ -184,17 +214,25 @@ textarea {
 .glow-bg {
   position: relative;
   overflow: hidden;
+  background:
+    linear-gradient(180deg, var(--glass-strong), transparent),
+    var(--surface);
+  border: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-strong);
 }
 .glow-bg::before {
   content: '';
   position: absolute;
   top: 0;
   right: 0;
-  width: 60%;
+  width: 70%;
   height: 100%;
-  background: radial-gradient(80% 90% at 100% 0%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 70%);
-  opacity: 0.8;
+  background: radial-gradient(80% 120% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 68%);
+  opacity: 0.85;
   pointer-events: none;
+}
+.glow-bg::after {
+  display: none;
 }
 
 .no-drag {
@@ -202,6 +240,48 @@ textarea {
 }
 .drag {
   -webkit-app-region: drag;
+}
+
+/* ===== Светлая «бумажная» тема Astoria (toggle mode) ===== */
+.app.theme-light {
+  --bg-0: #d7d3cc;
+  --bg-1: #e7e3dc;
+  --bg-2: #ddd9d1;
+  --surface: #e7e3dc;
+  --surface-2: #ded9d1;
+  --surface-3: #d2cdc4;
+  --border: rgba(30, 27, 24, 0.2);
+  --border-strong: rgba(30, 27, 24, 0.36);
+  --text-0: #201d1a;
+  --text-1: #46423b;
+  --text-2: #6c675e;
+  --text-3: #948e85;
+  --text-dim: #54504a;
+  --glass: rgba(0, 0, 0, 0.03);
+  --glass-strong: rgba(0, 0, 0, 0.05);
+  --glass-border: rgba(30, 27, 24, 0.14);
+  background-color: var(--bg-0);
+  background-image: var(--paper);
+  background-blend-mode: multiply;
+}
+/* Затемняющий оверлей шелла — в светлой теме осветляем. */
+.app.theme-light::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(120, 116, 110, 0.16));
+}
+.app.theme-light .app-bg-glow {
+  background: radial-gradient(70% 50% at 85% -10%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%);
+}
+/* Шапка и тёмные поповеры — в светлой теме на «бумаге». */
+.app.theme-light .titlebar {
+  background-color: rgba(231, 227, 220, 0.9);
+  background-image: var(--paper);
+  background-blend-mode: multiply;
+}
+.app.theme-light .notify-popover {
+  background: var(--bg-1);
+}
+.app.theme-light .modal-overlay {
+  background: rgba(40, 36, 32, 0.55);
 }
 
 @keyframes spin {
@@ -226,5 +306,19 @@ textarea {
   to {
     opacity: 1;
     transform: translateY(0);
+  }
+}
+
+/* Мягкое «парение» — для иконок пустых состояний и акцентных элементов. */
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+.float-soft {
+  animation: float-soft 4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .float-soft {
+    animation: none;
   }
 }

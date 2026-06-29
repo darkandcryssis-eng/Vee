@@ -19,6 +19,7 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
   const [pushOn, setPushOn] = useState(true)
   const [pro, setPro] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [minBudget, setMinBudget] = useState(0)
 
   useEffect(() => {
     getNotifyPrefs().then((p) => {
@@ -26,6 +27,7 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
         setAvailable(p.available)
         setPushOn(p.pushEnabled)
         setPro(p.pro)
+        setMinBudget(p.minBudget ?? 0)
         // Пусто = все категории включены.
         setSelected(new Set(p.niches.length ? p.niches : p.available))
       }
@@ -33,10 +35,15 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
     })
   }, [])
 
-  const persist = (next: Set<string>) => {
+  const persist = (next: Set<string>, min = minBudget) => {
     // Если выбраны все — отправляем пусто (= все).
     const arr = next.size === available.length ? [] : [...next]
-    void setNotifyNiches(arr)
+    void setNotifyNiches(arr, min)
+  }
+  const onMinBudget = (val: number) => {
+    const v = Math.max(0, val || 0)
+    setMinBudget(v)
+    persist(selected, v)
   }
 
   const toggleNiche = (n: string) => {
@@ -104,6 +111,20 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
               </a>
             )}
           </span>
+        )}
+
+        {pro && (
+          <label className="notify-minbudget">
+            <span>Слать только заказы дороже, ₽</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              placeholder="0 = все"
+              value={minBudget || ''}
+              disabled={!pushOn}
+              onChange={(e) => onMinBudget(Number(e.target.value))}
+            />
+          </label>
         )}
       </div>
     </div>

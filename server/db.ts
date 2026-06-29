@@ -48,6 +48,18 @@ export interface MarketListing {
   createdAt: number
 }
 
+/** Сообщение в чате поддержки (между пользователем и админом). */
+export interface SupportMessage {
+  id: string
+  telegramId: number
+  username: string
+  firstName: string
+  from: 'user' | 'admin'
+  text: string
+  at: number
+  read: boolean
+}
+
 export interface AuthUser {
   telegramId: number
   username: string
@@ -61,10 +73,16 @@ export interface AuthUser {
   pushEnabled?: boolean
   /** Ниши заказов для уведомлений в TG (пусто/нет — все). PRO-функция. */
   notifyNiches?: string[]
+  /** Слать пуши только о заказах дороже этой суммы, ₽ (0 — без фильтра). */
+  notifyMinBudget?: number
   subscription?: Subscription | null
+  /** telegramId пользователя, который пригласил этого (реферальная программа). */
+  referredBy?: number
   arena?: ArenaStats | null
-  /** Дневной лимит сообщений «Нейро» (бережём токены). */
-  neuroUsage?: { day: string; count: number } | null
+  /** Дневной лимит сообщений «Нейро» по режимам + озвучка (бережём токены). Сбрасывается ежедневно. */
+  neuroUsage?: { day: string; chat?: number; client?: number; tts?: number; count?: number } | null
+  /** Значение `until`, по которому уже отправлено напоминание об окончании подписки (анти-спам). */
+  expiryNoticeUntil?: number
 }
 
 export interface KantDb {
@@ -74,6 +92,14 @@ export interface KantDb {
   processedUpdateIds: number[]
   sessionSecret: string
   market: MarketListing[]
+  /** id заказов, помеченных пользователями как скам (видно всем). */
+  scamReports: string[]
+  /** Дата последней еженедельной промо-рассылки (UNIX-ms) — чтобы слать раз в неделю. */
+  lastWeeklyPromoAt?: number
+  /** Дата последнего утреннего дайджеста (UNIX-ms) — чтобы слать раз в сутки. */
+  lastMorningDigestAt?: number
+  /** Чат поддержки: сообщения пользователей и ответы админа. */
+  supportMessages?: SupportMessage[]
 }
 
 function dbPath() {
@@ -93,6 +119,8 @@ function freshDb(): KantDb {
     processedUpdateIds: [],
     sessionSecret: crypto.randomBytes(48).toString('hex'),
     market: [],
+    scamReports: [],
+    supportMessages: [],
   }
 }
 
@@ -114,6 +142,8 @@ function loadFromDisk(): KantDb {
       processedUpdateIds: parsed.processedUpdateIds ?? [],
       sessionSecret: parsed.sessionSecret || crypto.randomBytes(48).toString('hex'),
       market: parsed.market ?? [],
+      scamReports: parsed.scamReports ?? [],
+      supportMessages: parsed.supportMessages ?? [],
     }
   } catch {
     return freshDb()
@@ -155,4 +185,24 @@ export function getSessionSecret(): string {
 
 export function findUser(telegramId: number): AuthUser | undefined {
   return readDb().users.find((user) => user.telegramId === telegramId)
+}
+
+/**
+ * Полностью удаляет пользователя из бота: запись пользователя, его сообщения
+ * поддержки и любые персональные следы в общих коллекциях. После этого при
+ * следующем входе он создаётся заново и считается новым пользователем.
+ * Возвращает true, если запись была найдена и удалена.
+ */
+export function deleteUser(telegramId: number): boolean {
+  return updateDb((db) => {
+    const before = db.users.length
+    db.users = db.users.filter((u) => u.telegramId !== telegramId)
+    if (Array.isArray(db.supportMessages)) {
+      db.supportMessages = db.supportMessages.filter((m) => m.telegramId !== telegramId)
+    }
+    if (Array.isArray(db.market)) {
+      db.market = db.market.filter((m) => (m as { ownerTelegramId?: number }).ownerTelegramId !== telegramId)
+    }
+    return db.users.length < before
+  })
 }

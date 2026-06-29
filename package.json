@@ -21,6 +21,8 @@
   "dependencies": {
     "@fontsource/inter": "^5.2.8",
     "@fontsource/jetbrains-mono": "^5.2.8",
+    "@fontsource/noto-serif": "^5.2.9",
+    "@fontsource/playfair-display": "^5.2.8",
     "express": "^4.22.2",
     "framer-motion": "^11.11.1",
     "ogl": "^1.0.11",
