@@ -1,0 +1,225 @@
+/* =============================================================================
+   Scout / KantHUB · Design Tokens (v1)
+   Premium Apple-like — dark first, indigo/blue accent, спокойный, минималистичный.
+   Файл загружается ПОСЛЕДНИМ и override'ит легаси-переменные из global.css/brand.css.
+   ============================================================================ */
+
+:root,
+.app {
+  /* ---------------- Цвета: фоны и поверхности --------------------------- */
+  --sc-bg-0:        #0a0a0c;              /* глубокий фон приложения */
+  --sc-bg-1:        #0f0f13;              /* карточная поверхность 1 */
+  --sc-bg-2:        #15151b;              /* карточная поверхность 2 */
+  --sc-bg-3:        #1c1c24;              /* приподнятая поверхность */
+  --sc-bg-elev:     #17171d;              /* модалки, popover */
+
+  --sc-line:        rgba(255, 255, 255, 0.06);   /* тонкие границы */
+  --sc-line-2:      rgba(255, 255, 255, 0.10);
+  --sc-line-3:      rgba(255, 255, 255, 0.16);   /* выделенные */
+
+  /* ---------------- Цвета: текст --------------------------------------- */
+  --sc-ink-0:       #f5f5f7;              /* основной текст */
+  --sc-ink-1:       #d5d5dc;              /* вторичный */
+  --sc-ink-2:       #96969f;              /* приглушённый */
+  --sc-ink-3:       #6c6c76;              /* низкоприоритетный */
+  --sc-ink-4:       #46464e;              /* placeholder */
+
+  /* ---------------- Accent — indigo/blue Apple-like --------------------- */
+  --sc-accent:        #3155ff;            /* основной cobalt */
+  --sc-accent-2:      #6d7bff;            /* светлее (для градиентов) */
+  --sc-accent-deep:   #203cca;            /* глубокий для нажатия */
+  --sc-accent-soft:   rgba(49, 85, 255, 0.14);
+  --sc-accent-ghost:  rgba(49, 85, 255, 0.08);
+  --sc-accent-ink:    #ffffff;            /* контрастный текст на акценте */
+
+  /* Семантика */
+  --sc-success:       #34c88a;
+  --sc-success-soft:  rgba(52, 200, 138, 0.14);
+  --sc-warn:          #c8f54a;
+  --sc-warn-soft:     rgba(200, 245, 74, 0.14);
+  --sc-danger:        #f52b72;
+  --sc-danger-soft:   rgba(245, 43, 114, 0.14);
+  --sc-info:          #6d7bff;
+  --sc-info-soft:     rgba(109, 123, 255, 0.14);
+
+  /* ---------------- Типографика ---------------------------------------- */
+  --sc-font: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display',
+              'PP Neue Montreal', 'Inter', 'Segoe UI', Roboto, sans-serif;
+  --sc-font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display',
+              'PP Neue Montreal', 'Inter', sans-serif;
+  --sc-font-mono: ui-monospace, 'SF Mono', 'JetBrains Mono', Menlo, monospace;
+
+  /* Размерная шкала */
+  --sc-fs-xxs: 11px;
+  --sc-fs-xs:  12px;
+  --sc-fs-sm:  13px;
+  --sc-fs-md:  15px;
+  --sc-fs-lg:  17px;
+  --sc-fs-xl:  20px;
+  --sc-fs-2xl: 24px;
+  --sc-fs-3xl: 32px;
+  --sc-fs-4xl: 44px;
+
+  /* Веса и высоты */
+  --sc-lh-tight:  1.12;
+  --sc-lh-snug:   1.28;
+  --sc-lh-normal: 1.5;
+  --sc-lh-relax:  1.65;
+
+  /* Трек */
+  --sc-tr-tight:  -0.022em;
+  --sc-tr-snug:   -0.014em;
+  --sc-tr-normal: -0.008em;
+  --sc-tr-wide:    0.02em;
+  --sc-tr-eyebrow: 0.08em;
+
+  /* ---------------- Отступы (8pt) ------------------------------------- */
+  --sc-sp-0:  0;
+  --sc-sp-1:  4px;
+  --sc-sp-2:  8px;
+  --sc-sp-3:  12px;
+  --sc-sp-4:  16px;
+  --sc-sp-5:  20px;
+  --sc-sp-6:  24px;
+  --sc-sp-7:  28px;
+  --sc-sp-8:  32px;
+  --sc-sp-10: 40px;
+  --sc-sp-12: 48px;
+  --sc-sp-16: 64px;
+
+  /* ---------------- Радиусы ------------------------------------------- */
+  --sc-r-xs: 6px;
+  --sc-r-sm: 10px;
+  --sc-r-md: 14px;
+  --sc-r-lg: 18px;
+  --sc-r-xl: 22px;
+  --sc-r-2xl: 28px;
+  --sc-r-pill: 999px;
+
+  /* ---------------- Тени (мягкие, apple-like) -------------------------- */
+  --sc-sh-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --sc-sh-sm: 0 2px 8px rgba(0, 0, 0, 0.32);
+  --sc-sh-md: 0 10px 28px rgba(0, 0, 0, 0.42);
+  --sc-sh-lg: 0 24px 64px rgba(0, 0, 0, 0.5);
+  --sc-sh-glow: 0 0 0 1px rgba(49, 85, 255, 0.35),
+                0 12px 40px -8px rgba(49, 85, 255, 0.5);
+  --sc-sh-focus: 0 0 0 3px rgba(49, 85, 255, 0.35);
+
+  /* ---------------- Переходы ------------------------------------------ */
+  --sc-ease:       cubic-bezier(0.22, 1, 0.36, 1);        /* Apple ease-out */
+  --sc-ease-in:    cubic-bezier(0.4, 0, 1, 1);
+  --sc-ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
+  --sc-t-1: 120ms;
+  --sc-t-2: 180ms;
+  --sc-t-3: 240ms;
+  --sc-t-4: 320ms;
+  --sc-t-5: 480ms;
+
+  /* Scoped UI motion aliases. */
+  --sc-motion-ease: var(--sc-ease);
+  --sc-motion-fast: 160ms;
+  --sc-motion-normal: 240ms;
+  --sc-motion-slow: 320ms;
+  --sc-motion-stagger: 40ms;
+  --sc-motion-loop: 1800ms;
+
+  /* ---------------- z-index ------------------------------------------- */
+  --sc-z-base:   1;
+  --sc-z-nav:    50;
+  --sc-z-sticky: 60;
+  --sc-z-popover: 70;
+  --sc-z-modal:  90;
+  --sc-z-toast:  100;
+
+  /* ================= Extended pack (scout_ui_objects_extended_pack) =====
+     Alias-слой: имена токенов из UI-kit-архива, привязанные к нашей шкале.
+     Новые значения — только там, где в архиве есть то, чего у нас не было
+     (карточные градиенты, inner-highlight, accent-тень). */
+  --sc-bg:            var(--sc-bg-0);
+  --sc-bg-soft:       var(--sc-bg-1);
+  --sc-surface:       var(--sc-bg-2);
+  --sc-surface-2:     var(--sc-bg-3);
+  --sc-surface-3:     #1b2030;
+  --sc-card:          linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
+  --sc-card-accent:   radial-gradient(circle at 82% 0%, rgba(49, 85, 255,.16), transparent 34%),
+                      var(--sc-card);
+  --sc-border:        var(--sc-line);
+  --sc-border-strong: var(--sc-line-2);
+  --sc-text:          var(--sc-ink-0);
+  --sc-text-2:        rgba(245, 247, 255, 0.72);
+  --sc-text-3:        rgba(245, 247, 255, 0.52);
+  --sc-text-4:        rgba(245, 247, 255, 0.36);
+  --sc-accent-softer: rgba(49, 85, 255, 0.09);
+  --sc-warning:       var(--sc-warn);
+  --sc-radius-sm:     var(--sc-r-sm);
+  --sc-radius-md:     var(--sc-r-md);
+  --sc-radius-lg:     var(--sc-r-xl);
+  --sc-radius-xl:     var(--sc-r-2xl);
+  --sc-radius-2xl:    34px;
+  --sc-radius-pill:   var(--sc-r-pill);
+  --sc-shadow-card:   0 18px 60px rgba(0, 0, 0, 0.35);
+  --sc-shadow-soft:   0 10px 30px rgba(0, 0, 0, 0.25);
+  --sc-shadow-accent: 0 14px 36px rgba(49, 85, 255, 0.32);
+  --sc-inner:         inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --sc-fast:          var(--sc-t-2);
+  --sc-normal:        var(--sc-t-3);
+  --sc-slow:          var(--sc-t-4);
+}
+
+/* ============================================================================
+   Светлая тема — Apple-like «paper» c indigo-акцентом
+   ============================================================================ */
+.app.theme-light {
+  --sc-bg-0:  #f2f2f4;
+  --sc-bg-1:  #ffffff;
+  --sc-bg-2:  #fafafc;
+  --sc-bg-3:  #f5f5f7;
+  --sc-bg-elev: #ffffff;
+
+  --sc-line:   rgba(20, 20, 24, 0.06);
+  --sc-line-2: rgba(20, 20, 24, 0.10);
+  --sc-line-3: rgba(20, 20, 24, 0.18);
+
+  --sc-ink-0: #14141a;
+  --sc-ink-1: #40404a;
+  --sc-ink-2: #6a6a75;
+  --sc-ink-3: #9a9aa4;
+  --sc-ink-4: #c0c0c8;
+
+  --sc-accent-soft:  rgba(109, 123, 255, 0.10);
+  --sc-accent-ghost: rgba(109, 123, 255, 0.06);
+
+  --sc-sh-xs: 0 1px 2px rgba(20, 20, 24, 0.06);
+  --sc-sh-sm: 0 2px 8px rgba(20, 20, 24, 0.06);
+  --sc-sh-md: 0 8px 26px rgba(20, 20, 24, 0.08);
+  --sc-sh-lg: 0 24px 60px rgba(20, 20, 24, 0.12);
+
+  /* Extended pack aliases — light */
+  --sc-text-2:      rgba(20, 20, 26, 0.72);
+  --sc-text-3:      rgba(20, 20, 26, 0.52);
+  --sc-text-4:      rgba(20, 20, 26, 0.36);
+  --sc-card:        linear-gradient(180deg, rgba(20,20,26,.03), rgba(20,20,26,.015));
+  --sc-card-accent: radial-gradient(circle at 82% 0%, rgba(109, 123, 255,.08), transparent 34%),
+                    var(--sc-card);
+  --sc-inner:       inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --sc-shadow-card: 0 18px 60px rgba(20, 20, 24, 0.10);
+  --sc-shadow-soft: 0 10px 30px rgba(20, 20, 24, 0.08);
+}
+
+/* ============================================================================
+   Motion — уважаем prefers-reduced-motion
+   ============================================================================ */
+@media (prefers-reduced-motion: reduce) {
+  :root, .app {
+    --sc-t-1: 0ms;
+    --sc-t-2: 0ms;
+    --sc-t-3: 0ms;
+    --sc-t-4: 0ms;
+    --sc-t-5: 0ms;
+    --sc-motion-fast: 0ms;
+    --sc-motion-normal: 0ms;
+    --sc-motion-slow: 0ms;
+    --sc-motion-stagger: 0ms;
+    --sc-motion-loop: 0ms;
+  }
+}

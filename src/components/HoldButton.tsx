@@ -85,6 +85,11 @@ export default function HoldButton({
       onPointerUp={cancel}
       onPointerLeave={cancel}
       onPointerCancel={cancel}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return
+        event.preventDefault()
+        finish()
+      }}
       aria-label={label}
     >
       <span className="hold-fill" style={{ transform: `scaleX(${progress})` }} />

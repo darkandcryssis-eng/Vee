@@ -7,7 +7,7 @@ Telegram напрямую (с зарубежного VPS это работает
 ## 0. Что нужно
 - Зарубежный VPS (1 vCPU / 1 ГБ ОЗУ хватит), Ubuntu 22.04/24.04.
 - Домен (или поддомен), A-запись которого указывает на IP VPS.
-  Пример: `kanthub.example.com → 203.0.113.10`.
+  Пример: `kant-hub.ru → 46.226.161.9`.
 
 ## 1. Node.js 20 LTS
 ```bash
@@ -36,7 +36,7 @@ sudo -u kanthub nano /opt/kanthub/.env.local
 ```
 Заполни минимум:
 - `TELEGRAM_BOT_TOKEN` — токен бота.
-- `PUBLIC_URL=https://kanthub.example.com` — твой домен.
+- `PUBLIC_URL=https://kant-hub.ru` — твой домен.
 - `SUBSCRIPTION_OWNER_IDS` — твой Telegram-id (узнать: напиши боту `/id`).
 - Подписку (`TRIBUTE_*`), Kwork и т.д. — по желанию.
 `TELEGRAM_PROXY` оставь пустым (зарубежный VPS и так видит Telegram).
@@ -63,14 +63,14 @@ sudo apt update && sudo apt install -y caddy
 Прописываем домен и перезагружаем конфиг:
 ```bash
 sudo cp /opt/kanthub/Caddyfile /etc/caddy/Caddyfile
-sudo nano /etc/caddy/Caddyfile        # замени kanthub.example.com на свой домен
+sudo nano /etc/caddy/Caddyfile        # проверь, что указан kant-hub.ru
 sudo systemctl reload caddy
 sudo systemctl status caddy           # active (running)
 ```
 Caddy сам выпустит TLS-сертификат при первом запросе к домену (нужно, чтобы A-запись уже указывала на VPS и были открыты порты 80/443).
 
 ## 6. Проверка
-- Открой `https://kanthub.example.com/api/status` в браузере — должен вернуться JSON `{ ok: true, ... }`.
+- Открой `https://kant-hub.ru/api/status` в браузере — должен вернуться JSON `{ ok: true, ... }`.
 - Напиши боту `/start` — придёт баннер с кнопками; «Личный кабинет» откроет Mini App.
 
 ## Обновление версии

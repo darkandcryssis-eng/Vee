@@ -150,6 +150,34 @@ export const SUBSCRIPTION_OWNER_IDS = (process.env.SUBSCRIPTION_OWNER_IDS ?? '')
   .map((value) => Number(value.trim()))
   .filter((value) => Number.isFinite(value) && value > 0)
 
+/**
+ * Закрытая беседа подписчиков. Бот (должен быть админом с правом банить)
+ * убирает из неё пользователей, у кого закончилась подписка.
+ * Формат: числовой chat_id супергруппы, напр. -1001234567890.
+ */
+export const SUBSCRIBER_GROUP_ID = (() => {
+  const raw = (process.env.SUBSCRIBER_GROUP_ID ?? '').trim()
+  const n = Number(raw)
+  return raw && Number.isFinite(n) && n !== 0 ? n : 0
+})()
+
+/**
+ * Обязательная подписка на Telegram-канал при запуске бота. Пользователь
+ * должен состоять в этом канале, иначе бот показывает «шлюз» с кнопкой
+ * подписки. Бот должен быть админом канала, чтобы getChatMember работал.
+ * Формат: @username или числовой chat_id. Пусто — проверка отключена.
+ */
+export const REQUIRED_CHANNEL = (process.env.REQUIRED_CHANNEL ?? '@KantHUBik').trim()
+/** Публичная ссылка на канал для кнопки «Подписаться». */
+export const REQUIRED_CHANNEL_URL = (() => {
+  const custom = (process.env.REQUIRED_CHANNEL_URL ?? '').trim()
+  if (custom) return custom
+  const ch = REQUIRED_CHANNEL
+  if (!ch) return ''
+  if (ch.startsWith('@')) return `https://t.me/${ch.slice(1)}`
+  return ''
+})()
+
 export const DIST_DIR = path.join(PROJECT_ROOT, 'dist')
 export const DATA_DIR = process.env.KANTHUB_DATA_DIR
   ? path.resolve(process.env.KANTHUB_DATA_DIR)

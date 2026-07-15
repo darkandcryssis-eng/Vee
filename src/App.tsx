@@ -1,36 +1,61 @@
-import { type CSSProperties, useEffect, useMemo, useState } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { type CSSProperties, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { useStore } from '@/store/useStore'
 import type { Order } from '@/data/catalog'
 import TitleBar from '@/components/TitleBar'
 import Toast from '@/components/Toast'
-import Onboarding from '@/screens/Onboarding'
+import AsciiEye from '@/components/AsciiEye'
+import GradualBlur from '@/components/GradualBlur'
+import SoftHardwareBackdrop from '@/components/SoftHardwareBackdrop'
 import OrdersScreen from '@/screens/Orders'
-import SavedScreen from '@/screens/Saved'
-import AnalyticsScreen from '@/screens/Analytics'
-import ArenaScreen from '@/screens/Arena'
-import MarketScreen from '@/screens/Market'
-import BloggersScreen from '@/screens/Bloggers'
-import NeuroScreen from '@/screens/Neuro'
-import ProfileScreen from '@/screens/Profile'
-import AdminScreen from '@/screens/Admin'
-import Lock from '@/screens/Lock'
-import Paywall from '@/screens/Paywall'
-import Tutorial from '@/screens/Tutorial'
-import ResponseModal from '@/components/ResponseModal'
-import EditionsBackground from '@/components/EditionsBackground'
 import { parseLiveOrders } from '@/lib/liveBackend'
-import { authInit, type SecurityState, type SubscriptionState } from '@/lib/api'
+import { authInit, type SubscriptionState } from '@/lib/api'
+import { APP_BRAND } from '@/lib/brand'
 import { initTelegramUi, setBackButton } from '@/lib/telegram'
 import { screenTransition } from '@/lib/motion'
+import { normalizeScoutMatchProfile } from '@/lib/scoutMatch'
 import './styles/chrome.css'
 import './styles/app.css'
-import './styles/renaissance.css'
 import './styles/screens.css'
-import './styles/lock.css'
 import './styles/mobile.css'
+import './styles/premium.css'
+// Scout premium design system — загружается ПОСЛЕДНЕЙ,
+// переопределяет цвета/шрифты/радиусы/тени легаси-стилей.
+import './styles/tokens.css'
+import './styles/scout-ui.css'
+// Fresh editorial visual system. Loaded last and independent from legacy styling.
+// Настоящая тёмная тема — перекрывает светлый editorial-слой через .app.theme-dark.
+import './styles/fonts-ppnm.css'
+import './styles/soft-hardware.css'
 
-type AuthStage = 'init' | 'error' | 'setup' | 'verify' | 'ready'
+const SavedScreen = lazy(() => import('@/screens/Saved'))
+const ArenaScreen = lazy(() => import('@/screens/Arena'))
+const MarketScreen = lazy(() => import('@/screens/Market'))
+const BloggersScreen = lazy(() => import('@/screens/Bloggers'))
+const NeuroScreen = lazy(() => import('@/screens/Neuro'))
+const NewsScreen = lazy(() => import('@/screens/News'))
+const ProfileScreen = lazy(() => import('@/screens/Profile'))
+const LegalScreen = lazy(() => import('@/screens/Legal'))
+const AdminScreen = lazy(() => import('@/screens/Admin'))
+const Onboarding = lazy(() => import('@/screens/Onboarding'))
+const Paywall = lazy(() => import('@/screens/Paywall'))
+const TrialStart = lazy(() => import('@/screens/TrialStart'))
+const Tutorial = lazy(() => import('@/screens/Tutorial'))
+const ResponseModal = lazy(() => import('@/components/ResponseModal'))
+
+type AuthStage = 'init' | 'error' | 'ready'
+
+function ScreenFallback() {
+  return (
+    <div className="screen screen-loading" role="status" aria-label="Загружаем рабочую сцену">
+      <div className="sh-screen-loader">
+        <span>CUTROOM / BUFFER</span>
+        <b>LOAD<br />00:00:04</b>
+        <i aria-hidden="true" />
+      </div>
+    </div>
+  )
+}
 
 /** Контрастный цвет текста для акцента: тёмный на светлом акценте, белый на тёмном. */
 function accentInk(hex: string): string {
@@ -43,7 +68,7 @@ function accentInk(hex: string): string {
   const b = parseInt(h.slice(4, 6), 16)
   // Перцептивная яркость; светлый акцент (напр. белый) → тёмный текст.
   const luminance = 0.299 * r + 0.587 * g + 0.114 * b
-  return luminance > 165 ? '#0b0b12' : '#ffffff'
+  return luminance > 165 ? '#0b0b0c' : '#ffffff'
 }
 
 async function withTimeout<T>(promise: Promise<T> | undefined, timeoutMs: number): Promise<T | undefined> {
@@ -62,6 +87,7 @@ async function withTimeout<T>(promise: Promise<T> | undefined, timeoutMs: number
 }
 
 export default function App() {
+  const shouldReduceMotion = useReducedMotion()
   const onboarded = useStore((s) => s.onboarded)
   const screen = useStore((s) => s.screen)
   const setScreen = useStore((s) => s.setScreen)
@@ -78,12 +104,17 @@ export default function App() {
   const theme = useStore((s) => s.theme)
   const [respondOrder, setRespondOrder] = useState<Order | null>(null)
   const [skipPaywall, setSkipPaywall] = useState(false)
+  const [upgradePaywallOpen, setUpgradePaywallOpen] = useState(false)
 
   const [stage, setStage] = useState<AuthStage>('init')
-  const [security, setSecurity] = useState<SecurityState | null>(null)
   const [subscription, setSubscription] = useState<SubscriptionState | null>(null)
   const [authError, setAuthError] = useState('')
   const isAdmin = !!subscription?.owner
+  const canScoutMatch = !!subscription?.neuro
+  const openScoutProfile = useCallback(() => {
+    try { window.sessionStorage.setItem('sc-profile-panel', 'scoutMatch') } catch { /* storage may be blocked */ }
+    setScreen('profile')
+  }, [setScreen])
 
   const themeStyle = useMemo(() => {
     const bgOpacity = Math.min(1, Math.max(0, appOpacity))
@@ -106,11 +137,11 @@ export default function App() {
     setStage('init')
     setAuthError('')
     const result = await authInit()
-    if (!result.ok || !result.user || !result.security) {
+    if (!result.ok || !result.user) {
       setAuthError(
         result.error === 'invalid_init_data' || result.error === 'bad_signature'
-          ? 'Не удалось подтвердить Telegram. Открой KantHUB через кнопку в боте.'
-          : 'Сервер KantHUB недоступен. Проверь соединение и попробуй снова.',
+          ? `Не удалось подтвердить Telegram. Открой ${APP_BRAND} через кнопку в боте.`
+          : `Сервер ${APP_BRAND} недоступен. Проверь соединение и попробуй снова.`,
       )
       setStage('error')
       return
@@ -121,14 +152,31 @@ export default function App() {
       firstName: result.user.firstName,
       avatarUrl: result.user.avatarUrl,
     })
-    setSecurity(result.security)
+    const serverScoutMatch = result.user.scoutMatchProfile
+    if (serverScoutMatch) {
+      useStore.setState((state) => ({
+        profile: {
+          ...state.profile,
+          scoutMatch: normalizeScoutMatchProfile(serverScoutMatch, state.profile.years),
+        },
+      }))
+    }
+    // Серверный флаг онбординга — источник правды: переживает переустановку клиента
+    // и сбрасывается при удалении пользователя из бота. Если сервер говорит, что
+    // пользователь НЕ онбордился (новый / удалён) — принудительно показываем онбординг.
+    // Visual QA: `?onboarding` opens the complete flow in development only.
+    const viteEnv = (import.meta as ImportMeta & { env?: { DEV?: boolean } }).env
+    const forceOnboarding = !!viteEnv?.DEV && new URLSearchParams(window.location.search).has('onboarding')
+    const serverOnboarded = forceOnboarding ? false : !!result.user.onboarded
+    useStore.setState({ onboarded: serverOnboarded })
+    if (!serverOnboarded) useStore.setState({ tutorialSeen: false })
     setSubscription(result.subscription ?? null)
-    setStage(result.security.pinSet ? 'verify' : 'setup')
+    setStage('ready')
   }
 
   useEffect(() => {
     initTelegramUi()
-    // Dev/QA: открыть KantHUB с ?tutorial — сбрасывает «обучение пройдено» и снова
+    // Dev/QA: открыть Scout с ?tutorial — сбрасывает «обучение пройдено» и снова
     // показывает экран обучения. Прод не затрагивается без параметра.
     try {
       const params = new URLSearchParams(window.location.search)
@@ -139,11 +187,6 @@ export default function App() {
     void runAuth()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  const onUnlocked = (nextSecurity: SecurityState) => {
-    setSecurity(nextSecurity)
-    setStage('ready')
-  }
 
   useEffect(() => {
     if (stage === 'ready' && onboarded) registerDailyActivity()
@@ -194,51 +237,70 @@ export default function App() {
     if (subscription?.required && !subscription.active) return // нет подписки — ленту не тянем
 
     let cancelled = false
-    const syncOrders = async () => {
-      setOrdersSyncState('syncing', 'Сканируем источники')
-      const parsed = await withTimeout(parseLiveOrders(), 40000)
-      if (cancelled) return
-      if (parsed?.length) {
-        setDiscoveredOrders(parsed)
-        setOrdersSyncState('ok')
-      } else {
-        setOrdersSyncState('empty', 'Источники временно не отдали новых заказов. Лента не блокируется.')
+    let syncing = false
+    const syncOrders = async (background = false) => {
+      if (syncing || cancelled) return
+      syncing = true
+      const hasSavedOrders = useStore.getState().discoveredOrders.length > 0
+      if (!background || !hasSavedOrders) setOrdersSyncState('syncing', 'Сканируем источники')
+      try {
+        const parsed = await withTimeout(parseLiveOrders(), 40000)
+        if (cancelled) return
+        if (parsed?.length) {
+          // После удаления Radar больше нет отдельной кнопки «показать новые»:
+          // актуальная серверная лента должна применяться сразу.
+          setDiscoveredOrders(parsed, true)
+          setOrdersSyncState('ok')
+        } else if (useStore.getState().discoveredOrders.length > 0) {
+          setOrdersSyncState('ok', 'Показываем последние найденные заказы; источники обновляются.')
+        } else {
+          setOrdersSyncState('empty', 'Источники временно не отдали новых заказов. Повторим автоматически.')
+        }
+      } catch {
+        if (!cancelled) {
+          const message = useStore.getState().discoveredOrders.length
+            ? 'Не удалось обновить источники. Последняя сохранённая лента остаётся на месте.'
+            : 'Не удалось загрузить заказы. Повторим автоматически.'
+          setOrdersSyncState('error', message)
+        }
+      } finally {
+        syncing = false
       }
     }
 
-    syncOrders().catch(() => {
-      if (!cancelled) setOrdersSyncState('error', 'Не удалось обновить источники. Попробуй ещё раз.')
-    })
+    void syncOrders()
     const timer = window.setInterval(() => {
-      syncOrders().catch(() => {
-        if (!cancelled) setOrdersSyncState('error', 'Не удалось обновить источники. Попробуй ещё раз.')
-      })
-    }, 45000)
-
+      if (document.visibilityState === 'visible') void syncOrders(true)
+    }, 60_000)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void syncOrders(true)
+    }
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       cancelled = true
       window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [stage, onboarded, setDiscoveredOrders, setOrdersSyncState, subscription])
-  const Background = (
-    <div className="app-bg-static" aria-hidden="true">
-      <EditionsBackground accent={accentColor} />
-      <div className="app-ren-ambient" />
-      <div className="app-bg-glow" />
-      <div className="app-vignette" />
-      <div className="app-grain" />
-    </div>
-  )
+  // Каждый продуктовый этап получает собственную композицию физического сет-дизайна.
 
   // ---- Экран загрузки / ошибки авторизации ----
   if (stage === 'init') {
     return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <div className="app-boot">
-          <div className="app-boot-logo">K</div>
-          <span className="spinner" />
-          <p>Подключаем KantHUB…</p>
+      <div className={`app theme-${theme}`} data-screen="splash" style={themeStyle}>
+        <SoftHardwareBackdrop screen="splash" />
+        <div className="ed-splash">
+          <div className="ed-splash__eye">
+            <span className="ed-eye__ring" aria-hidden="true" />
+            <AsciiEye className="ed-eye__ascii" />
+          </div>
+          <div className="ed-splash__foot">
+            <span className="ed-wordmark">{APP_BRAND}<i /></span>
+            <span className="ed-splash__status">
+              <span className="ed-splash__bar" aria-hidden="true"><i /></span>
+              ПОДКЛЮЧАЕМ ИСТОЧНИКИ
+            </span>
+          </div>
         </div>
       </div>
     )
@@ -246,14 +308,20 @@ export default function App() {
 
   if (stage === 'error') {
     return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <div className="app-boot">
-          <div className="app-boot-logo">K</div>
-          <p className="app-boot-error">{authError}</p>
-          <button className="btn-primary" onClick={() => void runAuth()}>
-            Повторить
-          </button>
+      <div className={`app theme-${theme}`} data-screen="splash-error" style={themeStyle}>
+        <SoftHardwareBackdrop screen="splash-error" />
+        <div className="ed-splash is-error">
+          <div className="ed-splash__eye">
+            <span className="ed-eye__ring" aria-hidden="true" />
+            <AsciiEye className="ed-eye__ascii" />
+          </div>
+          <div className="ed-splash__foot">
+            <span className="ed-wordmark">{APP_BRAND}<i /></span>
+            <p className="ed-splash__error">{authError}</p>
+            <button className="ed-primary ed-splash__retry" onClick={() => void runAuth()}>
+              Повторить
+            </button>
+          </div>
         </div>
         <Toast />
       </div>
@@ -261,40 +329,65 @@ export default function App() {
   }
 
   // ---- Второй фактор: установка/проверка PIN ----
-  if ((stage === 'setup' || stage === 'verify') && security) {
-    return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <Lock mode={stage === 'setup' ? 'setup' : 'verify'} security={security} onUnlocked={onUnlocked} />
-        <Toast />
-      </div>
-    )
+  if (false) {
+    return null
   }
 
   // ---- Онбординг ----
   if (!onboarded) {
     return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <Onboarding />
+      <div className={`app theme-${theme}`} data-screen="onboarding" style={themeStyle}>
+        <SoftHardwareBackdrop screen="onboarding" />
+        <Suspense fallback={<ScreenFallback />}>
+          <Onboarding />
+        </Suspense>
         <Toast />
       </div>
     )
   }
 
   // ---- Пейволл: нет активной подписки. Владельцу показываем всегда (для проверки), но даём пройти. ----
+  const showTrialStart =
+    subscription?.required &&
+    !subscription.active &&
+    !subscription.frozen &&
+    !!subscription.trialAvailable &&
+    !skipPaywall
+  if (showTrialStart) {
+    return (
+      <div className={`app theme-${theme}`} data-screen="trial" style={themeStyle}>
+        <SoftHardwareBackdrop screen="trial" />
+        <Suspense fallback={<ScreenFallback />}>
+          <TrialStart onActivated={(next) => setSubscription(next)} />
+        </Suspense>
+        <Toast />
+      </div>
+    )
+  }
+
   const showPaywall =
-    subscription?.required && ((!subscription.active && !skipPaywall) || (subscription.owner && !skipPaywall))
+    !!subscription &&
+    (upgradePaywallOpen ||
+      (subscription.required &&
+        (((!subscription.active && !subscription.frozen) && !skipPaywall) || (subscription.owner && !skipPaywall))))
   if (showPaywall && subscription) {
     return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <Paywall
-          subscription={subscription}
-          owner={subscription.owner}
-          onSkip={() => setSkipPaywall(true)}
-          onActivated={(next) => setSubscription(next)}
-        />
+      <div className={`app theme-${theme}`} data-screen="paywall" style={themeStyle}>
+        <SoftHardwareBackdrop screen="paywall" />
+        <Suspense fallback={<ScreenFallback />}>
+          <Paywall
+            subscription={subscription}
+            owner={subscription.owner}
+            onSkip={() => {
+              setSkipPaywall(true)
+              setUpgradePaywallOpen(false)
+            }}
+            onActivated={(next) => {
+              setSubscription(next)
+              setUpgradePaywallOpen(false)
+            }}
+          />
+        </Suspense>
         <Toast />
       </div>
     )
@@ -303,9 +396,11 @@ export default function App() {
   // ---- Стартовое обучение после получения доступа (один раз) ----
   if (!tutorialSeen) {
     return (
-      <div className={`app theme-${theme}`} style={themeStyle}>
-        {Background}
-        <Tutorial subscription={subscription} onDone={() => setTutorialSeen(true)} />
+      <div className={`app theme-${theme}`} data-screen="tutorial" style={themeStyle}>
+        <SoftHardwareBackdrop screen="tutorial" />
+        <Suspense fallback={<ScreenFallback />}>
+          <Tutorial subscription={subscription} onDone={() => setTutorialSeen(true)} />
+        </Suspense>
         <Toast />
       </div>
     )
@@ -313,36 +408,72 @@ export default function App() {
 
   // ---- Основное приложение ----
   return (
-    <div className={`app theme-${theme}`} style={themeStyle}>
-      {Background}
+    <div className={`app theme-${theme}`} data-screen={screen} style={themeStyle}>
+      <SoftHardwareBackdrop screen={screen} />
       <TitleBar isAdmin={isAdmin} />
       <main className="app-body">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode={shouldReduceMotion ? 'sync' : 'wait'} initial={!shouldReduceMotion}>
           <motion.div
             key={screen}
-            initial={screenTransition.initial}
-            animate={screenTransition.animate}
-            exit={screenTransition.exit}
-            transition={screenTransition.transition}
+            initial={shouldReduceMotion ? false : screenTransition.initial}
+            animate={shouldReduceMotion ? undefined : screenTransition.animate}
+            exit={shouldReduceMotion ? undefined : screenTransition.exit}
+            transition={shouldReduceMotion ? undefined : screenTransition.transition}
           >
-            {screen === 'orders' && <OrdersScreen onRespond={setRespondOrder} />}
-            {screen === 'saved' && <SavedScreen onRespond={setRespondOrder} />}
-            {screen === 'market' && <MarketScreen />}
-            {screen === 'bloggers' && <BloggersScreen />}
-            {screen === 'neuro' && <NeuroScreen />}
-            {screen === 'analytics' && <AnalyticsScreen />}
-            {screen === 'arena' && <ArenaScreen />}
-            {screen === 'profile' && <ProfileScreen />}
-            {screen === 'admin' && isAdmin && <AdminScreen />}
+            <Suspense fallback={<ScreenFallback />}>
+              {screen === 'orders' && (
+                <OrdersScreen
+                  onRespond={setRespondOrder}
+                  canScoutMatch={canScoutMatch}
+                  onUpgrade={() => setUpgradePaywallOpen(true)}
+                  onConfigureScout={openScoutProfile}
+                />
+              )}
+              {screen === 'saved' && (
+                <SavedScreen
+                  onRespond={setRespondOrder}
+                  canScoutMatch={canScoutMatch}
+                  onUpgrade={() => setUpgradePaywallOpen(true)}
+                  onConfigureScout={openScoutProfile}
+                />
+              )}
+              {screen === 'market' && <MarketScreen />}
+              {screen === 'bloggers' && (
+                <BloggersScreen pro={!!subscription?.neuro} proUrl={subscription?.proUrl ?? ''} />
+              )}
+              {screen === 'neuro' && <NeuroScreen />}
+              {screen === 'news' && <NewsScreen />}
+              {screen === 'arena' && <ArenaScreen />}
+              {screen === 'profile' && <ProfileScreen onUpgrade={() => setUpgradePaywallOpen(true)} />}
+              {screen === 'legal' && <LegalScreen />}
+              {screen === 'admin' && isAdmin && <AdminScreen />}
+            </Suspense>
           </motion.div>
         </AnimatePresence>
       </main>
       {respondOrder && (
-        <ResponseModal
-          order={respondOrder}
-          canNeuro={!!subscription?.neuro}
-          proUrl={subscription?.proUrl ?? ''}
-          onClose={() => setRespondOrder(null)}
+        <Suspense fallback={null}>
+          <ResponseModal
+            order={respondOrder}
+            canNeuro={!!subscription?.neuro}
+            proUrl={subscription?.proUrl ?? ''}
+            onClose={() => setRespondOrder(null)}
+          />
+        </Suspense>
+      )}
+      {/* Плавное размытие у нижнего края — контент «растворяется» при прокрутке.
+          На Нейро выключено: снизу закреплено поле ввода, блюр его перекрывал. */}
+      {screen !== 'neuro' && (
+        <GradualBlur
+          target="parent"
+          position="bottom"
+          height="4rem"
+          strength={0.9}
+          divCount={4}
+          curve="bezier"
+          exponential
+          opacity={0.72}
+          zIndex={35}
         />
       )}
       <Toast />

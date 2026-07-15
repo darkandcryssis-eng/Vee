@@ -11,6 +11,7 @@ export const POINTS_PER_ORDER = 100
 export const ARENA_COOLDOWN_MS = 6 * 60 * 1000
 export const ARENA_DAILY_CAP = 12
 export const arenaDayKey = () => new Date().toISOString().slice(0, 10)
+export const arenaMonthKey = () => new Date().toISOString().slice(0, 7)
 
 /** Бонус к очкам за стрик: +2% за день, максимум +50%. */
 export function streakBonus(streak: number): number {

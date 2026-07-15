@@ -1,13 +1,17 @@
 // ============================================================
-//  KantHUB order parser — Telegram (t.me/s) + RSS + HTML биржи
+//  Scout order parser — Telegram (t.me/s) + RSS + HTML биржи
 // ============================================================
+import fs from 'node:fs'
+import path from 'node:path'
 import { withProxy } from './net'
 import { fetchKworkProjects, kworkConfigured, type KworkProject } from './kwork'
-import { NEURO_FILTER } from './config'
+import { DATA_DIR, NEURO_FILTER } from './config'
 import { analyzeOrdersAI, cachedOrderVerdicts } from './neuro'
+import { ORDERS_SEED } from './orders-seed'
 
 export type SkillTier = 'novice' | 'master'
 export type OrderLanguage = 'ru' | 'en'
+export type OrderCurrency = 'RUB' | 'USD'
 
 interface ParserSource {
   id: string
@@ -31,7 +35,8 @@ export interface BackendOrder {
   title: string
   description: string
   budget: number
-  currency: 'RUB'
+  currency: OrderCurrency
+  originalBudget?: number
   tier: SkillTier
   exchangeId: string
   tags: string[]
@@ -99,11 +104,39 @@ const TG_SOURCES: ParserSource[] = [
   { id: 'tg-editorsvideo', name: 'Монтажёры/Рилс', short: 'МР', color: '#0ea5e9', slug: 'editors_video', channelUrl: 'https://t.me/editors_video' },
   { id: 'tg-realvideoclient', name: 'Видеомонтаж · Вакансии', short: 'ВВ', color: '#f43f5e', slug: 'real_video_client', channelUrl: 'https://t.me/real_video_client' },
   { id: 'tg-distantsiya', name: 'Дистанция · Фриланс', short: 'ДС', color: '#0ea5e9', slug: 'distantsiya', channelUrl: 'https://t.me/distantsiya' },
+  // Релизный набор: живые публичные каналы с заказами на монтаж/reels/motion, проверены по t.me/s 07.07.2026.
+  { id: 'tg-freelancebay', name: 'Бухта Фриланса', short: 'FB', color: '#0f172a', slug: 'FreelanceBay', channelUrl: 'https://t.me/FreelanceBay' },
+  { id: 'tg-freelancetaverna', name: 'Фриланс Таверна', short: 'FT', color: '#334155', slug: 'freelancetaverna', channelUrl: 'https://t.me/freelancetaverna' },
+  { id: 'tg-rueventjob', name: 'Удаленка · Creative', short: 'RU', color: '#64748b', slug: 'rueventjob', channelUrl: 'https://t.me/rueventjob' },
+  { id: 'tg-smmlancer', name: 'SMMLANCER', short: 'SM', color: '#14b8a6', slug: 'smmlancer', channelUrl: 'https://t.me/smmlancer' },
+  { id: 'tg-zakazdesign', name: 'Заказы Дизайн', short: 'ZD', color: '#475569', slug: 'zakaz_design', channelUrl: 'https://t.me/zakaz_design' },
+  { id: 'tg-dddwork', name: 'Работа в медиа', short: 'DM', color: '#334155', slug: 'dddwork', channelUrl: 'https://t.me/dddwork' },
+  { id: 'tg-frilans', name: 'Фриланс · Удалёнка', short: 'FU', color: '#0f172a', slug: 'frilans', channelUrl: 'https://t.me/frilans' },
+  { id: 'tg-mskeventjob', name: 'Event Hunter', short: 'EH', color: '#475569', slug: 'mskeventjob', channelUrl: 'https://t.me/mskeventjob' },
+  // Добавленные каналы (пользовательский список):
+  { id: 'tg-work2earn', name: 'Work2Earn', short: 'W2E', color: '#10b981', slug: 'work2earn_crypto', channelUrl: 'https://t.me/work2earn_crypto' },
+  { id: 'tg-oldsport', name: 'OldSport Job', short: 'OSJ', color: '#f59e0b', slug: 'oldsport_job', channelUrl: 'https://t.me/oldsport_job' },
+  { id: 'tg-udafrii', name: 'Удалённо · Вакансии', short: 'UD', color: '#06b6d4', slug: 'udafrii', channelUrl: 'https://t.me/udafrii' },
+  { id: 'tg-freelancce', name: 'Freelancce', short: 'FRC', color: '#a855f7', slug: 'freelancce', channelUrl: 'https://t.me/freelancce' },
+  { id: 'tg-veditorsearch', name: 'Video Editor Search', short: 'VES', color: '#ef4444', slug: 'videoeditor_search', channelUrl: 'https://t.me/videoeditor_search' },
+  { id: 'tg-bezboltovni', name: 'Вакансии без болтовни', short: 'ВБ', color: '#22c55e', slug: 'vakansii_bez_boltovni', channelUrl: 'https://t.me/vakansii_bez_boltovni' },
+  { id: 'tg-koteyka', name: 'Фриланс Котики', short: 'FK', color: '#64748b', slug: 'Koteyka_Freelancer', channelUrl: 'https://t.me/Koteyka_Freelancer' },
+  { id: 'tg-kaad', name: 'KAAD', short: 'KAD', color: '#8b5cf6', slug: 'KAADchanel', channelUrl: 'https://t.me/KAADchanel' },
+  { id: 'tg-flznt', name: 'FLZNT Вакансии', short: 'FZ', color: '#eab308', slug: 'flzntvacancy', channelUrl: 'https://t.me/flzntvacancy' },
 ]
 
 // FL.ru / Freelance.ru отключены: на бирже для отклика нужен платный аккаунт — не показываем такие заказы.
 const RSS_SOURCES: ParserSource[] = []
-const HTML_SOURCES: ParserSource[] = []
+const HTML_SOURCES: ParserSource[] = [
+  {
+    id: 'freelanceru',
+    name: 'Freelance.ru',
+    short: 'FR',
+    color: '#c51654',
+    channelUrl: 'https://freelance.ru',
+    listUrl: 'https://freelance.ru/project/search?q=%D0%92%D0%B8%D0%B4%D0%B5%D0%BE%D0%BC%D0%BE%D0%BD%D1%82%D0%B0%D0%B6',
+  },
+]
 
 // hh.ru — публичный API вакансий (api.hh.ru). Берём вакансии по видеомонтажу.
 const HH_SOURCE: ParserSource = {
@@ -130,16 +163,57 @@ const FETCH_HEADERS = {
 }
 
 const TIER_MIN: Record<SkillTier, number> = { novice: 1500, master: 12000 }
+const MAX_ORDER_AGE_MIN = 14 * 24 * 60
 
+const ORDERS_CACHE_FILE = path.join(DATA_DIR, 'orders-cache.json')
+
+function readOrdersCache(): { orders: BackendOrder[]; updatedAt: number } {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(ORDERS_CACHE_FILE, 'utf8')) as {
+      orders?: BackendOrder[]
+      updatedAt?: number
+    }
+    return {
+      orders: Array.isArray(parsed.orders) ? parsed.orders.slice(0, 1000) : [],
+      updatedAt: Number(parsed.updatedAt) || 0,
+    }
+  } catch {
+    return { orders: [], updatedAt: 0 }
+  }
+}
+
+function writeOrdersCache(orders: BackendOrder[], updatedAt: number) {
+  const temporaryFile = `${ORDERS_CACHE_FILE}.${process.pid}.tmp`
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true })
+    fs.writeFileSync(temporaryFile, JSON.stringify({ updatedAt, orders }), 'utf8')
+    fs.renameSync(temporaryFile, ORDERS_CACHE_FILE)
+  } catch (error) {
+    try { fs.rmSync(temporaryFile, { force: true }) } catch { /* noop */ }
+    console.warn('[orders] cache write failed', error instanceof Error ? error.message : error)
+  }
+}
+
+const bootCache = readOrdersCache()
+// Фолбэк-лента включена по умолчанию; отключается ORDERS_NO_FALLBACK=1.
+// Показывает подборку реалистичных заказов, когда живой парсер вернул пусто
+// (например, t.me недоступен с хоста и не задан OUTBOUND_PROXY).
+const ORDERS_FALLBACK = process.env.ORDERS_NO_FALLBACK !== '1'
 let orderSeq = 0
-let lastParsedOrders: BackendOrder[] = []
-let lastParseAt = 0
+let lastParsedOrders: BackendOrder[] = bootCache.orders.length
+  ? bootCache.orders
+  : ORDERS_FALLBACK
+    ? ORDERS_SEED
+    : []
+let lastParseAt = bootCache.updatedAt
+let parseInFlight: Promise<BackendOrder[]> | null = null
 
-async function fetchText(url: string, timeoutMs = 9000): Promise<string | null> {
+async function fetchText(url: string, timeoutMs = 9000, extraHeaders?: Record<string, string>): Promise<string | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(url, withProxy({ headers: FETCH_HEADERS, signal: controller.signal }))
+    const headers = extraHeaders ? { ...FETCH_HEADERS, ...extraHeaders } : FETCH_HEADERS
+    const response = await fetch(url, withProxy({ headers, signal: controller.signal }))
     if (!response.ok) return null
     return await response.text()
   } catch {
@@ -150,15 +224,22 @@ async function fetchText(url: string, timeoutMs = 9000): Promise<string | null> 
 }
 
 export function decodeEntities(text: string) {
-  return text
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/&apos;/gi, "'")
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+  const once = (s: string) =>
+    s
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&quot;/gi, '"')
+      .replace(/&laquo;/gi, '«')
+      .replace(/&raquo;/gi, '»')
+      .replace(/&mdash;/gi, '—')
+      .replace(/&ndash;/gi, '–')
+      .replace(/&#0?39;/g, "'")
+      .replace(/&apos;/gi, "'")
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+      .replace(/&amp;/gi, '&')
+  // Два прохода — на случай двойного кодирования (&amp;quot; → &quot; → ").
+  return once(once(text))
 }
 
 export function htmlToText(html: string, keepNewlines = false) {
@@ -420,6 +501,86 @@ const WARNING_MARKERS = [
   'стоп-лист',
 ]
 
+function hasConcreteEditingWork(text: string) {
+  return /(монтаж|смонт|видеомонтаж|монтаж[еёе]р|видеоредактор|редактор\s+видео|нарез|склейк|каттер|reels|рилс|рилз|shorts|шортс|motion|моушн|after\s?effects|premiere|davinci|цветокор|колорист|субтитр|постобработк|vfx|композит|ротоскоп|трекинг|3d\s*анимац|3д\s*анимац)/i.test(
+    text,
+  )
+}
+
+async function settleWithin<T>(promise: Promise<T>, timeoutMs: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((resolve) => {
+        timer = setTimeout(() => resolve(fallback), timeoutMs)
+      }),
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
+function hasEditingResponsibility(text: string) {
+  return /(монтировать|смонтировать|монтиру[ея]|монтаж\s+(?:видео|ролик|reels|рилс|shorts|шортс)|делать\s+монтаж|создавать\s+и\s+монтировать|снимать\s+и\s+монтировать|нарезать|нарезка\s+(?:видео|ролик)|собрать\s+ролик|собирать\s+ролик|добавлять\s+субтитр|делать\s+субтитр|edit\s+videos?|video\s+editing|edit\s+reels?)/i.test(
+    text,
+  )
+}
+
+function isShootingOnly(text: string) {
+  const lower = text.toLowerCase()
+  const shooting = /(видеограф|видеоограф|оператор|съ[её]мк|снимать|снять\s|фотограф|фотосъ[её]мк)/i.test(lower)
+  const explicitNoEditing = /(без\s+монтажа|только\s+исходники|снять\s+исходники|нужны\s+исходники)/i.test(lower)
+  return shooting && (!hasConcreteEditingWork(lower) || explicitNoEditing)
+}
+
+function isEventAnimatorOnly(text: string) {
+  const lower = text.toLowerCase()
+  const animator = /(?:^|[\s#])аниматор(?:[\s.,:;]|$)|(?:^|[\s#])анимация(?:[\s.,:;]|$)/i.test(lower)
+  const event = /(дети|реб[её]нок|праздник|час|адрес|район|костюм|куроми|выезд|приезжать|м\.\s*[а-яё]+)/i.test(lower)
+  return animator && event && !hasConcreteEditingWork(lower)
+}
+
+function isVoiceoverOnly(text: string) {
+  const lower = text.toLowerCase()
+  const voice = /(диктор|озвучк|озвучить|voice\s?over|voiceover|закадров|голос|начитк)/i.test(lower)
+  return voice && !hasConcreteEditingWork(lower)
+}
+
+function explicitlyNoVideoEditing(text: string) {
+  return /(рилс[ыа]?\s+делать\s+не\s+нужно|reels?\s+(?:делать\s+)?не\s+нужн|монтаж\s+не\s+требуется|монтаж\s+видео\s+в\s+обязанности\s+не\s+входит|без\s+монтажа|за\s+(?:это|монтаж|рилс[ыа]?|reels?)\s+уже\s+отвеча[ею]т|монтажом\s+занимается\s+другой|подготавливать\s+тз\s+для\s+монтаж[еёе]ра|поставить\s+.{0,40}тз\s+монтажу)/i.test(
+    text,
+  )
+}
+
+function isAutomationDevOnly(text: string) {
+  const lower = text.toLowerCase()
+  const automation = /(автоматизац|автоматизир|бот\b|скрипт|api|интеграц|парсер|программ)/i.test(lower)
+  const generativePipeline = /(kling|grok|midjourney|runway|pika|stable diffusion|папк|цепочк|выкладк|загрузк)/i.test(lower)
+  return automation && generativePipeline && !hasConcreteEditingWork(lower)
+}
+
+function isBroadMarketingOnly(text: string) {
+  const lower = text.toLowerCase()
+  const seniorMarketing = /(head\s+of\s+marketing|marketing\s+lead|publishing\s+lead|cmo\b|директор\s+по\s+маркетинг|руководител[ья]\s+маркетинг)/i.test(lower)
+  const broadRole = /(smm|смм|маркетолог|маркетинг|контент[-\s_]*(?:редактор|менеджер|продюсер|стратег)|content[-\s]*(?:manager|producer|editor)|копирайтер|редактор\s+публикац)/i.test(lower)
+  const marketingTasks = /(контент[-\s]?план|публикац|продвижен|воронк|seo|реклам|медиаплан|блогер|сми|аналитик|охват|лид|бренд|соцсет|instagram|telegram|threads|tiktok)/i.test(lower)
+  const editingInTaskBlock = /(?:задач[аи]?|обязанност|что\s+делать|что\s+предстоит|предстоит\s+делать|что\s+входит|будете\s+создавать)[\s\S]{0,900}(?:монтировать|смонтировать|монтиру[ея]|монтаж\s+(?:видео|ролик|reels|рилс|shorts|шортс)|создавать\s+и\s+монтировать|снимать\s+и\s+монтировать|нарезать|нарезка\s+(?:видео|ролик)|собрать\s+ролик|собирать\s+ролик)/i.test(lower)
+  return (seniorMarketing || (broadRole && marketingTasks)) && !editingInTaskBlock
+}
+
+function isAiVisualOnly(text: string) {
+  const lower = text.toLowerCase()
+  const aiVisual = /(ai\s+character\s+designer|ai\s+visual\s+creator|генерир.{0,40}(?:изображ|персонаж|визуал|сцен)|midjourney|stable diffusion|нейросет.{0,40}(?:изображ|персонаж|визуал))/i.test(lower)
+  return aiVisual && !hasEditingResponsibility(lower)
+}
+
+function isBusinessRoleOnly(text: string) {
+  const lower = text.toLowerCase()
+  const businessRole = /(sales\s+manager|sales\s+development|sdr\b|business\s+development|account\s+manager|аккаунт[-\s]?менеджер|менеджер\s+по\s+продаж|продажник|лидогенерац|аутрич|outreach|искать\s+клиентов|заводить\s+контакты)/i.test(lower)
+  return businessRole && !hasEditingResponsibility(lower)
+}
+
 /** true, если текст — реклама/промо или заказ не по видеомонтажу (разработка сайта и т.п.). */
 export function isOffTopic(text: string) {
   const lower = text.toLowerCase()
@@ -428,6 +589,14 @@ export function isOffTopic(text: string) {
   if (AD_MARKERS.some((marker) => lower.includes(marker))) return true
   if (NON_MONTAGE_MARKERS.some((marker) => lower.includes(marker))) return true
   if (WARNING_MARKERS.some((marker) => lower.includes(marker))) return true
+  if (explicitlyNoVideoEditing(lower)) return true
+  if (isShootingOnly(lower)) return true
+  if (isEventAnimatorOnly(lower)) return true
+  if (isVoiceoverOnly(lower)) return true
+  if (isAutomationDevOnly(lower)) return true
+  if (isBroadMarketingOnly(lower)) return true
+  if (isAiVisualOnly(lower)) return true
+  if (isBusinessRoleOnly(lower)) return true
   return false
 }
 
@@ -439,7 +608,38 @@ export function isSpam(text: string) {
 }
 
 export function detectLanguage(text: string): OrderLanguage {
-  return /[а-яё]/i.test(text) ? 'ru' : 'en'
+  // По доле кириллицы: если её меньше 20% от букв — считаем заказ англоязычным.
+  // Иначе один русский символ (напр. подпись канала) ломал бы EN-фильтр.
+  const cyr = (text.match(/[а-яё]/gi) || []).length
+  const lat = (text.match(/[a-z]/gi) || []).length
+  const total = cyr + lat
+  if (total === 0) return 'ru'
+  return cyr / total < 0.2 ? 'en' : 'ru'
+}
+
+/** Похоже на разговорное сообщение в чате (мнение/обсуждение), а не на заказ. */
+export function looksConversational(text: string): boolean {
+  const t = text.trim().toLowerCase()
+  if (
+    /^(да\b|нет\b|не\s|а\s|ну\s|вот\b|кстати|имхо|по-моему|по моему|согласен|согласна|думаю|мне кажется|я бы|по мне|лол|хах|ахах|спс|спасибо|пасиб|ок\b|окей|привет|здаров|смотря|это смотря|зависит|блин|жиза|факт\b)/i.test(
+      t,
+    )
+  ) {
+    return true
+  }
+  if (/(мне кажется|как по мне|по моему опыту|мой опыт|мы обсуждали|моё мнение|мое мнение|не сказал бы|если честно|по факту|имхо)/i.test(t)) {
+    return true
+  }
+  return false
+}
+
+/** Строгий признак заказа/вакансии — для шумных чатов (групп), где полно болтовни. */
+export function isStrongOrderIntent(text: string): boolean {
+  if (isResume(text) || isOffTopic(text) || looksConversational(text)) return false
+  const lower = text.toLowerCase()
+  return /(ищем|ищу\b|в поиске|разыскива|ищется|нужен\s|нужна\s|нужны\s|требуется|требуются|вакансия|ваканси|#вакансия|#ищу|нужен монтаж|нужен видеомонтаж|нужен монтажёр|нужен монтажер|need (an? )?editor|hiring|looking for|we are looking|to hire|ищу монтаж|ищем монтаж|ищем видео)/i.test(
+    lower,
+  )
 }
 
 export function detectTier(text: string): SkillTier {
@@ -470,30 +670,76 @@ function toInt(raw: string) {
   return Number((raw ?? '').replace(/[ .]/g, '')) || 0
 }
 
-export function extractBudget(text: string): number {
-  const normalized = text.replace(/\u00A0/g, ' ').replace(/ /g, ' ').replace(/[ \t]+/g, ' ')
-  // Диапазон: "5-8к", "5 - 8к"
-  const kRange = normalized.match(/(\d{1,4})\s*[-–—]\s*(\d{1,4})\s*к/i)
-  if (kRange) return Math.max(Number(kRange[1]), Number(kRange[2])) * 1000
-  // Диапазон "от 3к до 5к"
-  const kRangeWords = normalized.match(/от\s*(\d{1,4})\s*к\s*до\s*(\d{1,4})\s*к/i)
-  if (kRangeWords) return Math.max(Number(kRangeWords[1]), Number(kRangeWords[2])) * 1000
-  const kSingle = normalized.match(/(\d{1,4})\s*к(?![а-яёa-z])/i)
-  if (kSingle) return Number(kSingle[1]) * 1000
+interface BudgetInfo {
+  amountRub: number
+  currency: OrderCurrency
+  originalAmount?: number
+}
 
+function stripAudienceMetrics(text: string) {
+  const metric =
+    '(?:подписчик(?:ов|а|и)?|подписчиков|подписки|подписч(?:ик|иков)|аудитори[яи]|аудиторией|фолловер(?:ов|а|ы)?|followers?|subscribers?|subs?|просмотр(?:ов|а|ы)?|views?|охват(?:ов|а|ы)?|показ(?:ов|а|ы)?|impressions?|человек|участник(?:ов|а|и)?|members?)'
+  const metricNumber = '(?:\\d{1,3}(?:[ .]\\d{3})+|\\d{1,7})(?:\\s*(?:k|к|тыс\\.?|тысяч|млн|million|m)\\+?)?\\+?'
+  const metricRange = '\\d{1,4}\\s*[-–—]\\s*\\d{1,4}\\s*(?:k|к|тыс\\.?|тысяч|млн|million|m)?\\+?'
+  const platform =
+    '(?:tiktok|tik\\s?tok|тикток|тик\\s?ток|instagram|insta|инст(?:а|е|аграм)?|youtube|ютуб(?:е)?|telegram|телег(?:а|е|рам)?|vk|вк|соцсет(?:и|ях|ь)|социальн(?:ые|ых)\\s+сет(?:и|ях))'
+  return text
+    .replace(new RegExp(`${metricRange}\\s*${metric}`, 'gi'), ' ')
+    .replace(new RegExp(`(?:от\\s*)?${metricNumber}\\s*${metric}`, 'gi'), ' ')
+    .replace(new RegExp(`${metric}\\s*(?:от\\s*)?${metricNumber}`, 'gi'), ' ')
+    .replace(new RegExp(`(?:для|на|под|с)\\s+${metricNumber}\\s*${metric}`, 'gi'), ' ')
+    .replace(new RegExp(`(?:для|на|под|с)\\s+${metric}\\s*(?:от|до|в)?\\s*${metricNumber}`, 'gi'), ' ')
+    .replace(new RegExp(`${metricNumber}\\s*(?:в|во|на)\\s*${platform}`, 'gi'), ' ')
+    .replace(new RegExp(`${platform}[^\\n,.;]{0,24}${metricNumber}`, 'gi'), ' ')
+    .replace(new RegExp(`база\\s*(?:в|на)?\\s*${metricNumber}\\s*(?:человек|контактов|клиентов)?`, 'gi'), ' ')
+}
+
+export function extractBudgetInfo(text: string): BudgetInfo {
+  const normalized = text.replace(/\u00A0/g, ' ').replace(/ /g, ' ').replace(/[ \t]+/g, ' ')
   const num = '(\\d{1,3}(?:[ .]\\d{3})+|\\d{3,7})'
+  const moneyText = stripAudienceMetrics(normalized)
+  const moneyWord = '(?:оплата|бюджет|ставка|гонорар|зарплата|зп|цена|прайс|pay|price|budget)'
+
+  // Диапазон: "5-8к", "5 - 8к"
+  const kRange = moneyText.match(/(\d{1,4})\s*[-–—]\s*(\d{1,4})\s*к/i)
+  if (kRange) return { amountRub: Math.max(Number(kRange[1]), Number(kRange[2])) * 1000, currency: 'RUB' }
+  // Диапазон "от 3к до 5к"
+  const kRangeWords = moneyText.match(/от\s*(\d{1,4})\s*к\s*до\s*(\d{1,4})\s*к/i)
+  if (kRangeWords) return { amountRub: Math.max(Number(kRangeWords[1]), Number(kRangeWords[2])) * 1000, currency: 'RUB' }
+  const compactThousandRange = moneyText.match(new RegExp(`(?:${moneyWord}[^\\n]{0,24}?)?(\\d{1,4})\\s*[-–—]\\s*(\\d{1,4})\\s*(?:тыс\\.?|тысяч)(?:\\s*(?:₽|руб|р\\.?))?`, 'i'))
+  if (compactThousandRange) return { amountRub: Math.max(Number(compactThousandRange[1]), Number(compactThousandRange[2])) * 1000, currency: 'RUB' }
+  const thousandRange = moneyText.match(new RegExp(`(?:${moneyWord}[^\\n]{0,24}?)?(\\d{1,4})\\s*(?:тыс\\.?|тысяч)\\s*(?:[-–—]|до)\\s*(\\d{1,4})\\s*(?:тыс\\.?|тысяч)(?:\\s*(?:₽|руб|р\\.?))?`, 'i'))
+  if (thousandRange) return { amountRub: Math.max(Number(thousandRange[1]), Number(thousandRange[2])) * 1000, currency: 'RUB' }
+  const thousandSingle = moneyText.match(new RegExp(`(?:${moneyWord}[^\\n]{0,24}?(\\d{1,4})\\s*(?:тыс\\.?|тысяч))|(?:(\\d{1,4})\\s*(?:тыс\\.?|тысяч)\\s*(?:₽|руб(?:\\.|лей|ля)?|р\\.?))`, 'i'))
+  if (thousandSingle) return { amountRub: Number(thousandSingle[1] ?? thousandSingle[2]) * 1000, currency: 'RUB' }
+  const kSingle = moneyText.match(/(\d{1,4})\s*к(?![а-яёa-z])/i)
+  if (kSingle) return { amountRub: Number(kSingle[1]) * 1000, currency: 'RUB' }
+
   const cur = '(?:₽|руб(?:\\.|лей|ля)?|р\\.?|rub|\\bр\\b)'
   const rubRange = new RegExp(`${num}\\s*(?:[-–—]|до)\\s*${num}\\s*${cur}`, 'i')
-  const rr = normalized.match(rubRange)
-  if (rr) return Math.max(toInt(rr[1]), toInt(rr[2]))
+  const rr = moneyText.match(rubRange)
+  if (rr) return { amountRub: Math.max(toInt(rr[1]), toInt(rr[2])), currency: 'RUB' }
   const rubSingle = new RegExp(`(?:${num}\\s*${cur})|(?:${cur}\\s*${num})`, 'i')
-  const rs = normalized.match(rubSingle)
-  if (rs) return toInt(rs[1] ?? rs[2])
-  const fromN = normalized.match(new RegExp(`от\\s*${num}`, 'i'))
-  if (fromN) return toInt(fromN[1])
-  const usd = normalized.match(/\$\s?(\d{2,5})|(\d{2,5})\s?\$/)
-  if (usd) return Math.round(Number(usd[1] ?? usd[2]) * 95)
-  return 0
+  const rs = moneyText.match(rubSingle)
+  if (rs) return { amountRub: toInt(rs[1] ?? rs[2]), currency: 'RUB' }
+  const fromN = moneyText.match(new RegExp(`${moneyWord}[^\\n]{0,24}?от\\s*${num}`, 'i'))
+  if (fromN) return { amountRub: toInt(fromN[1]), currency: 'RUB' }
+
+  const usdRange = moneyText.match(/\$\s?(\d{2,5})\s*(?:[-–—]|to|до)\s*\$?\s?(\d{2,5})|(\d{2,5})\s*(?:[-–—]|to|до)\s*(\d{2,5})\s*(?:usd|dollars?|\$)/i)
+  if (usdRange) {
+    const max = Math.max(Number(usdRange[1] ?? usdRange[3]), Number(usdRange[2] ?? usdRange[4]))
+    return { amountRub: Math.round(max * 95), currency: 'USD', originalAmount: max }
+  }
+  const usd = moneyText.match(/\$\s?(\d{2,5})|(\d{2,5})\s?(?:\$|usd|dollars?)/i)
+  if (usd) {
+    const originalAmount = Number(usd[1] ?? usd[2])
+    return { amountRub: Math.round(originalAmount * 95), currency: 'USD', originalAmount }
+  }
+  return { amountRub: 0, currency: 'RUB' }
+}
+
+export function extractBudget(text: string): number {
+  return extractBudgetInfo(text).amountRub
 }
 
 export function isOrderIntent(text: string) {
@@ -508,8 +754,85 @@ export function isOrderIntent(text: string) {
   )
 }
 
+interface CachedOrderVerdict {
+  job: boolean
+  price: number
+}
+
+function orderText(order: Pick<BackendOrder, 'title' | 'description' | 'tags'>) {
+  return `${order.title}\n${order.description}\n${order.tags.join(' ')}`
+}
+
+function hasStrongOrderSignal(order: BackendOrder) {
+  const text = orderText(order)
+  const lower = text.toLowerCase()
+  const intent = /(ищем|ищу\b|нужен|нужна|нужны|требуется|требуются|вакансия|задача|проект|заказ|оплата|бюджет|гонорар|ставка|looking for|hiring|need|required)/i.test(
+    lower,
+  )
+  return isVideoText(text) && hasConcreteEditingWork(lower) && (intent || order.budget > 0)
+}
+
+function canNeuroHideOrder(order: BackendOrder) {
+  const text = orderText(order)
+  if (isResume(text) || isOffTopic(text) || isSpam(text) || looksConversational(text)) return true
+  return !hasStrongOrderSignal(order)
+}
+
+function normalizeMetricAmount(raw: string, suffix = '') {
+  const value = Number(raw.replace(/[^\d]/g, ''))
+  if (!Number.isFinite(value) || value <= 0) return 0
+  if (/k|к|тыс|тысяч/i.test(suffix)) return value * 1000
+  if (/m|млн|million/i.test(suffix)) return value * 1_000_000
+  return value
+}
+
+function audienceMetricAmounts(text: string) {
+  const metric = '(?:подписчик(?:ов|а|и)?|аудитори[яи]|фолловер(?:ов|а|ы)?|followers?|subscribers?|subs?|просмотр(?:ов|а|ы)?|views?|охват(?:ов|а|ы)?|показ(?:ов|а|ы)?|impressions?|человек|members?)'
+  const num = '(\\d{1,3}(?:[ .]\\d{3})+|\\d{1,7})\\s*(k|к|тыс\\.?|тысяч|млн|million|m)?\\+?'
+  const out: number[] = []
+  for (const match of text.matchAll(new RegExp(`${num}\\s*${metric}`, 'gi'))) {
+    const amount = normalizeMetricAmount(match[1] ?? '', match[2] ?? '')
+    if (amount > 0) out.push(amount)
+  }
+  for (const match of text.matchAll(new RegExp(`${metric}[^\\n,.;]{0,24}${num}`, 'gi'))) {
+    const amount = normalizeMetricAmount(match[1] ?? '', match[2] ?? '')
+    if (amount > 0) out.push(amount)
+  }
+  return out
+}
+
+function looksLikeAudiencePriceLeak(order: BackendOrder, price: number) {
+  if (price <= 0) return false
+  return audienceMetricAmounts(orderText(order)).some((amount) => Math.abs(amount - price) <= Math.max(1000, price * 0.08))
+}
+
+function safeNeuroPrice(order: BackendOrder, price: number) {
+  if (!Number.isFinite(price) || price <= 0) return 0
+  const rounded = Math.round(price / 100) * 100
+  if (looksLikeAudiencePriceLeak(order, rounded)) return 0
+  const tierCap = order.tier === 'master' ? 250_000 : 120_000
+  const budgetCap = order.budget > 0 ? Math.max(order.budget * 4, TIER_MIN[order.tier] * 10) : tierCap
+  const cap = Math.min(tierCap, budgetCap)
+  if (rounded > cap) return 0
+  return Math.max(500, rounded)
+}
+
+export function applyNeuroVerdict(order: BackendOrder, verdict: CachedOrderVerdict) {
+  if (!verdict.job) return !canNeuroHideOrder(order)
+  const price = safeNeuroPrice(order, verdict.price)
+  if (price > 0) order.marketFloor = price
+  return true
+}
+
 export function buildTitle(text: string) {
-  const firstLine = text.split('\n').map((line) => line.trim()).find(Boolean) ?? text
+  const lines = text.split('\n').map((line) => line.trim()).filter(Boolean)
+  // Пропускаем строки-заголовки из одних хэштегов/эмодзи (напр. «#Удаленка»),
+  // берём первую строку с настоящими словами.
+  const meaningful = lines.find((line) => {
+    const letters = line.replace(/#[^\s#]+/g, '').replace(/[^a-zA-Zа-яёА-ЯЁ]/g, '')
+    return letters.length >= 6
+  })
+  const firstLine = meaningful ?? lines[0] ?? text
   const clean = firstLine.replace(/^[#>•\-\s]+/, '').trim()
   if (clean.length <= 90) return clean || 'Заказ на видеомонтаж'
   return clean.slice(0, 90).replace(/\s+\S*$/, '') + '…'
@@ -535,7 +858,8 @@ export function buildOrder(
   source: ParserSource,
   raw: { text: string; url: string; postedMinutesAgo: number; uid: string },
 ): BackendOrder {
-  const budget = extractBudget(raw.text)
+  const budgetInfo = extractBudgetInfo(raw.text)
+  const budget = budgetInfo.amountRub
   const tier = detectTier(raw.text)
   const safeBudget = budget || Math.round(TIER_MIN[tier] * 1.4)
   const seq = orderSeq++
@@ -545,7 +869,8 @@ export function buildOrder(
     description: raw.text.replace(/\n{2,}/g, '\n').slice(0, 1200),
     // Бюджет 0 = «по договорённости» (цена в заказе не указана). Не выдумываем число.
     budget: budget > 0 ? Math.round(budget / 100) * 100 : 0,
-    currency: 'RUB',
+    currency: budgetInfo.currency,
+    originalBudget: budgetInfo.originalAmount,
     tier,
     exchangeId: source.id,
     tags: VIDEO_KEYWORDS.filter((keyword) => raw.text.toLowerCase().includes(keyword)).slice(0, 4),
@@ -597,7 +922,9 @@ async function parseTelegramSinglePost(source: ParserSource, postId: number): Pr
   const block = blocks[0]?.block ?? html
   const datetime = block.match(/<time[^>]*datetime="([^"]+)"/i)?.[1]
   const text = extractMessageText(block)
-  if (text.length < 24 || !isVideoText(text) || !isOrderIntent(text) || isSpam(text)) return null
+  // В чатах (kind: group) полно болтовни — требуем строгий признак заказа/вакансии.
+  const intentOk = source.kind === 'group' ? isStrongOrderIntent(text) : isOrderIntent(text)
+  if (text.length < 24 || !isVideoText(text) || !intentOk || isSpam(text)) return null
   return buildOrder(source, {
     text,
     url: `https://t.me/${source.slug}/${postId}`,
@@ -620,6 +947,8 @@ async function parseTelegramSource(source: ParserSource): Promise<BackendOrder[]
     reachedAny = true
     const blocks = extractTelegramBlocks(html)
     if (!blocks.length) break
+    let pageHasFreshPost = false
+    let pageHasDatedPost = false
 
     const numbers = blocks.map((item) => postNumber(item.postId)).filter(Boolean)
     if (numbers.length) before = Math.min(...numbers)
@@ -628,18 +957,24 @@ async function parseTelegramSource(source: ParserSource): Promise<BackendOrder[]
       if (seenPosts.has(postId)) continue
       seenPosts.add(postId)
       const datetime = block.match(/<time[^>]*datetime="([^"]+)"/i)?.[1]
+      const postedMinutesAgo = minutesSince(datetime, 8 + orders.length * 7)
+      if (datetime) {
+        pageHasDatedPost = true
+        if (postedMinutesAgo <= MAX_ORDER_AGE_MIN) pageHasFreshPost = true
+      }
       const text = extractMessageText(block)
       if (text.length < 24 || !isVideoText(text) || !isOrderIntent(text) || isSpam(text)) continue
       orders.push(
         buildOrder(source, {
           text,
           url: `https://t.me/${postId}`,
-          postedMinutesAgo: minutesSince(datetime, 8 + orders.length * 7),
+          postedMinutesAgo,
           uid: `tg-${postId.replace('/', '-')}`,
         }),
       )
       if (orders.length >= 120) break
     }
+    if (pageHasDatedPost && !pageHasFreshPost) break
     if (!before || orders.length >= 120) break
     before -= 1
   }
@@ -907,7 +1242,12 @@ async function parseHhSource(): Promise<BackendOrder[]> {
     const url =
       `https://api.hh.ru/vacancies?text=${encodeURIComponent(q)}` +
       `&search_field=name&per_page=40&order_by=publication_time&period=14`
-    const raw = await fetchText(url, 12000)
+    // api.hh.ru требует осмысленный User-Agent с названием приложения и корректный
+    // Accept — иначе может отвечать 403 (особенно с серверных IP).
+    const raw = await fetchText(url, 12000, {
+      'User-Agent': 'KantHUB/1.0 (+https://kant-hub.ru; support@kant.tools)',
+      Accept: 'application/json',
+    })
     if (!raw) continue
     let json: { items?: Record<string, unknown>[] } | null = null
     try {
@@ -951,23 +1291,24 @@ async function parseHhSource(): Promise<BackendOrder[]> {
   return out
 }
 
-export async function parseAllOrders(): Promise<BackendOrder[]> {
+async function refreshOrders(): Promise<BackendOrder[]> {
   const now = Date.now()
-  if (lastParsedOrders.length && now - lastParseAt < 20_000) return lastParsedOrders
   orderSeq = 0
-  const settled = await Promise.allSettled([
+  const sources = [
     ...TG_SOURCES.map((source) => (source.kind === 'group' ? parseTelegramGroup(source) : parseTelegramSource(source))),
     ...RSS_SOURCES.map((source) => parseRssSource(source)),
     ...HTML_SOURCES.map((source) => parseFreelanceRuSource(source)),
     parseKworkSource(),
     parseHhSource(),
-  ])
+  ]
+  // One blocked Telegram source must not hold the entire feed hostage. Slow
+  // scans continue independently, while this refresh returns useful partial data.
+  const settled = await Promise.allSettled(sources.map((source) => settleWithin(source, 22_000, [])))
   const all = settled.flatMap((result) => (result.status === 'fulfilled' ? result.value : []))
   const errors = settled.filter((result) => result.status === 'rejected').length
   // Не показываем заказы старше 14 дней: держим баланс свежести и объёма ленты.
-  const MAX_AGE_MIN = 14 * 24 * 60
   let result = dedupeOrders(all)
-    .filter((o) => o.postedMinutesAgo <= MAX_AGE_MIN)
+    .filter((o) => o.postedMinutesAgo <= MAX_ORDER_AGE_MIN)
     .sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo)
     .slice(0, 1000)
 
@@ -980,9 +1321,7 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
       result = result.filter((o) => {
         const v = verdicts.get(o.id)
         if (!v) return true // ещё не оценён — показываем (keyword-фильтр уже отсеял явный мусор)
-        if (!v.job) return false // ИИ пометил как мусор — убираем
-        if (v.price > 0) o.marketFloor = Math.round(v.price / 100) * 100
-        return true
+        return applyNeuroVerdict(o, v)
       })
     }
     // Фоновая оценка новых заказов (не ждём результат — лента отдаётся сразу).
@@ -992,7 +1331,15 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
     if (fresh.length) void analyzeOrdersAI(fresh).catch(() => {})
   }
 
-  lastParsedOrders = result
+  if (result.length) {
+    lastParsedOrders = result
+    writeOrdersCache(lastParsedOrders, now)
+  } else if (ORDERS_FALLBACK && !lastParsedOrders.length) {
+    // Живой парс пуст и реальных заказов ещё нет — показываем фолбэк-сид,
+    // чтобы лента не была пустой. В дисковый кэш сид НЕ пишем: как только
+    // источники отдадут реальные заказы, они полностью вытеснят подборку.
+    lastParsedOrders = ORDERS_SEED
+  }
   lastParseAt = now
 
   // Сводка по источникам — помогает увидеть, какой источник молчит (сеть/блокировка).
@@ -1005,6 +1352,16 @@ export async function parseAllOrders(): Promise<BackendOrder[]> {
   )
 
   return lastParsedOrders
+}
+
+export function parseAllOrders(): Promise<BackendOrder[]> {
+  const now = Date.now()
+  if (lastParsedOrders.length && now - lastParseAt < 20_000) return Promise.resolve(lastParsedOrders)
+  if (parseInFlight) return parseInFlight
+  parseInFlight = refreshOrders().finally(() => {
+    parseInFlight = null
+  })
+  return parseInFlight
 }
 
 export function getLastParsedOrders(): BackendOrder[] {

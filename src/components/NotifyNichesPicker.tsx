@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { getNotifyPrefs, setNotifyNiches, setPush } from '@/lib/api'
 import { IconBell, IconStar } from '@/components/icons'
 import { haptic } from '@/lib/telegram'
+import { AppleSwitch } from '@/components/ui'
 
 const NICHE_LABELS: Record<string, string> = {
   'Reels / Shorts': 'Reels / Shorts',
@@ -13,7 +14,7 @@ const NICHE_LABELS: Record<string, string> = {
   'Video Editing': 'Прочий монтаж',
 }
 
-export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string }) {
+export default function NotifyNichesPicker({ proUrl = '', compact = false }: { proUrl?: string; compact?: boolean }) {
   const [available, setAvailable] = useState<string[]>([])
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [pushOn, setPushOn] = useState(true)
@@ -40,12 +41,6 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
     const arr = next.size === available.length ? [] : [...next]
     void setNotifyNiches(arr, min)
   }
-  const onMinBudget = (val: number) => {
-    const v = Math.max(0, val || 0)
-    setMinBudget(v)
-    persist(selected, v)
-  }
-
   const toggleNiche = (n: string) => {
     if (!pro) return
     haptic('light')
@@ -58,40 +53,49 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
     })
   }
 
-  const togglePush = async () => {
-    haptic('light')
-    const next = !pushOn
+  const togglePush = async (next: boolean) => {
     setPushOn(next)
     await setPush(next)
   }
 
-  if (loading) return <div className="notify-card"><span className="notify-loading">Загрузка…</span></div>
+  if (loading) {
+    return (
+      <div className="sc-notify">
+        <span className="sc-notify__loading">Загрузка…</span>
+      </div>
+    )
+  }
 
   return (
-    <div className="notify-card">
-      <div className="notify-row-main">
-        <IconBell width={18} height={18} />
-        <div>
+    <div className={`sc-notify ${compact ? 'is-compact' : ''}`}>
+      <div className="sc-notify__main">
+        <span className="sc-notify__icon">
+          <IconBell width={18} height={18} />
+        </span>
+        <div className="sc-notify__text">
           <b>Уведомления о заказах</b>
           <span>Бот пишет в Telegram, когда появляются новые заказы</span>
         </div>
-        <button className={`kant-switch ${pushOn ? 'on' : ''}`} onClick={togglePush} role="switch" aria-checked={pushOn}>
-          <span className="kant-switch-knob" />
-        </button>
+        <AppleSwitch on={pushOn} onChange={togglePush} ariaLabel="Уведомления о заказах" />
       </div>
 
-      <div className={`notify-niches ${!pushOn ? 'dim' : ''}`}>
-        <div className="notify-niches-head">
+      <div className={`sc-notify__niches ${!pushOn ? 'is-dim' : ''}`}>
+        <div className="sc-notify__head">
           <span>Какие категории присылать</span>
-          {!pro && <span className="notify-pro-tag"><IconStar width={11} height={11} /> PRO</span>}
+          {!pro && (
+            <span className="sc-notify__pro-tag">
+              <IconStar width={11} height={11} /> PRO
+            </span>
+          )}
         </div>
-        <div className="notify-niches-grid">
-          {available.map((n) => {
+        <div className="sc-notify__grid">
+          {(compact ? available.slice(0, 3) : available).map((n) => {
             const on = selected.has(n)
             return (
               <button
                 key={n}
-                className={`notify-chip ${on ? 'on' : ''} ${!pro ? 'locked' : ''}`}
+                type="button"
+                className={`sc-notify__chip ${on ? 'is-on' : ''}`}
                 onClick={() => toggleNiche(n)}
                 disabled={!pro || !pushOn}
               >
@@ -100,10 +104,10 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
             )
           })}
         </div>
-        {pro ? (
-          <span className="notify-hint">Если ничего не выбрано — приходят все категории.</span>
+        {!compact && (pro ? (
+          <span className="sc-notify__hint">Если ничего не выбрано — приходят все категории.</span>
         ) : (
-          <span className="notify-hint">
+          <span className="sc-notify__hint">
             Выбор категорий — в тарифе PRO.{' '}
             {proUrl && (
               <a href={proUrl} target="_blank" rel="noreferrer">
@@ -111,21 +115,7 @@ export default function NotifyNichesPicker({ proUrl = '' }: { proUrl?: string })
               </a>
             )}
           </span>
-        )}
-
-        {pro && (
-          <label className="notify-minbudget">
-            <span>Слать только заказы дороже, ₽</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              placeholder="0 = все"
-              value={minBudget || ''}
-              disabled={!pushOn}
-              onChange={(e) => onMinBudget(Number(e.target.value))}
-            />
-          </label>
-        )}
+        ))}
       </div>
     </div>
   )

@@ -3,6 +3,11 @@ import { persist } from 'zustand/middleware'
 import type { Order, OrderLanguage, SkillTier } from '@/data/catalog'
 import { orderAgeMinutes } from '@/data/catalog'
 import {
+  createScoutMatchProfile,
+  normalizeScoutMatchProfile,
+  type ScoutMatchProfile,
+} from '@/lib/scoutMatch'
+import {
   ACHIEVEMENTS,
   XP_REWARDS,
   RESPONSE_TEMPLATES,
@@ -10,7 +15,7 @@ import {
   levelFromXp,
 } from '@/data/templates'
 
-export type Screen = 'orders' | 'saved' | 'analytics' | 'arena' | 'market' | 'bloggers' | 'neuro' | 'profile' | 'admin'
+export type Screen = 'orders' | 'saved' | 'arena' | 'market' | 'bloggers' | 'neuro' | 'news' | 'profile' | 'legal' | 'admin'
 export type SavedOrderStatus = 'saved' | 'review' | 'responded' | 'waiting' | 'won' | 'archived'
 
 /** Сообщение в истории «Нейро» (хранится локально у пользователя). */
@@ -39,7 +44,7 @@ export interface FeedFilters {
   mode: 'all' | 'saved'
   sourceFilter: string
   tierFilter: 'all' | SkillTier
-  sort: 'match' | 'new' | 'budget'
+  sort: 'match' | 'new' | 'old' | 'budget'
   safeOnly: boolean
   /** Направление сортировки по бюджету: false — дорогие сверху, true — дешёвые сверху. */
   budgetAsc: boolean
@@ -54,7 +59,7 @@ const DEFAULT_FEED_FILTERS: FeedFilters = {
   mode: 'all',
   sourceFilter: 'all',
   tierFilter: 'all',
-  sort: 'match',
+  sort: 'new',
   safeOnly: false,
   budgetAsc: false,
   niches: [],
@@ -73,6 +78,7 @@ export interface UserProfile {
   bio: string
   services: string
   portfolioFilled: boolean
+  scoutMatch: ScoutMatchProfile
 }
 
 export interface SentResponse {
@@ -123,6 +129,9 @@ interface KantState {
   savedOrders: SavedOrderMeta[]
   sentResponses: SentResponse[]
   discoveredOrders: Order[]
+  /** Свежие заказы, ожидающие показа (фон подгрузил, но лента не прыгает — ждём тапа юзера). */
+  pendingOrders: Order[]
+  pendingNewCount: number
   lastOrdersSyncAt: number | null
   ordersSyncStatus: 'idle' | 'syncing' | 'ok' | 'empty' | 'error'
   ordersSyncMessage: string
@@ -130,6 +139,7 @@ interface KantState {
   languageFilter: 'all' | OrderLanguage
   feedFilters: FeedFilters
   dismissedOrderIds: string[]
+  pendingReportOrderIds: string[]
   disabledSources: string[]
   pushEnabled: boolean
   responseTemplates: ResponseTemplate[]
@@ -162,13 +172,16 @@ interface KantState {
   toggleSave: (orderId: string, order?: Order) => void
   updateSavedOrder: (orderId: string, patch: Partial<Omit<SavedOrderMeta, 'orderId' | 'savedAt'>>) => void
   sendResponse: (r: Omit<SentResponse, 'sentAt'>, recommendedPrice: number, hot: boolean) => boolean
-  setDiscoveredOrders: (orders: Order[]) => void
+  setDiscoveredOrders: (orders: Order[], immediate?: boolean) => void
+  /** Показать подгруженные в фоне свежие заказы (по тапу «новые заказы»). */
+  applyPendingOrders: () => void
   setOrdersSyncState: (status: KantState['ordersSyncStatus'], message?: string) => void
   setLanguageFilter: (language: 'all' | OrderLanguage) => void
   setFeedFilters: (patch: Partial<FeedFilters>) => void
   toggleSource: (id: string) => void
   updateProfile: (patch: Partial<UserProfile>) => void
   dismissOrder: (orderId: string) => void
+  markReportPending: (orderId: string) => void
   restoreDismissed: () => void
   setPushEnabled: (enabled: boolean) => void
   updateResponseTemplate: (id: string, patch: Partial<Omit<ResponseTemplate, 'id'>>) => void
@@ -218,6 +231,7 @@ export const useStore = create<KantState>()(
         bio: '',
         services: '',
         portfolioFilled: false,
+        scoutMatch: createScoutMatchProfile(1),
       },
 
       xp: 0,
@@ -235,6 +249,8 @@ export const useStore = create<KantState>()(
       savedOrders: [],
       sentResponses: [],
       discoveredOrders: [],
+      pendingOrders: [],
+      pendingNewCount: 0,
       lastOrdersSyncAt: null,
       ordersSyncStatus: 'idle',
       ordersSyncMessage: '',
@@ -242,12 +258,13 @@ export const useStore = create<KantState>()(
       languageFilter: 'all',
       feedFilters: DEFAULT_FEED_FILTERS,
       dismissedOrderIds: [],
+      pendingReportOrderIds: [],
       disabledSources: [],
       pushEnabled: true,
       responseTemplates: RESPONSE_TEMPLATES,
       myTemplate: '',
       portfolioUrl: '',
-      accentColor: '#d3ab57',
+      accentColor: '#3155ff',
       appOpacity: 1,
       bgSpeed: 0.3,
       theme: 'dark',
@@ -404,16 +421,20 @@ export const useStore = create<KantState>()(
             : [orderId, ...s.dismissedOrderIds].slice(0, 500),
         })),
 
+      markReportPending: (orderId) =>
+        set((s) => ({
+          pendingReportOrderIds: s.pendingReportOrderIds.includes(orderId)
+            ? s.pendingReportOrderIds
+            : [orderId, ...s.pendingReportOrderIds].slice(0, 500),
+        })),
+
       restoreDismissed: () => set({ dismissedOrderIds: [] }),
 
       setPushEnabled: (pushEnabled) => set({ pushEnabled }),
 
-      setDiscoveredOrders: (orders) =>
+      setDiscoveredOrders: (orders, immediate = false) =>
         set((s) => {
           const now = Date.now()
-          // Лента авторитетна: показываем то, что сервер прислал в этом ответе (он уже отфильтрован).
-          // Старые заказы НЕ тянем за собой — иначе отфильтрованный мусор «залипал» бы в кэше.
-          // Сохранённые заказы живут отдельно в savedOrders[].snapshot, так что не теряются.
           const prevById = new Map(s.discoveredOrders.map((order) => [order.id, order]))
           const freshIds: string[] = []
           const next = orders
@@ -425,17 +446,35 @@ export const useStore = create<KantState>()(
             })
           next.sort((a, b) => orderAgeMinutes(a) - orderAgeMinutes(b))
 
-          return {
-            discoveredOrders: next,
-            lastOrdersSyncAt: now,
-            ordersSyncStatus: orders.length ? 'ok' : s.ordersSyncStatus,
-            ordersSyncMessage: orders.length ? '' : s.ordersSyncMessage,
-            newOrdersCount: s.lastOrdersSyncAt ? s.newOrdersCount + freshIds.length : s.newOrdersCount,
-            toast:
-              freshIds.length > 0 && s.lastOrdersSyncAt
-                ? { id: ++toastSeq, text: `Появились новые заказы: ${freshIds.length}`, kind: 'xp' }
-                : s.toast,
+          const firstLoad = !s.lastOrdersSyncAt || s.discoveredOrders.length === 0
+          // Первый показ или ручное обновление — применяем сразу.
+          // Фоновая подгрузка со свежими заказами — НЕ дёргаем ленту, копим в pending
+          // и показываем подсказку «новые заказы», чтобы список не прыгал под руками.
+          if (immediate || firstLoad || freshIds.length === 0) {
+            return {
+              discoveredOrders: next,
+              pendingOrders: [],
+              pendingNewCount: 0,
+              lastOrdersSyncAt: now,
+              ordersSyncStatus: orders.length ? 'ok' : s.ordersSyncStatus,
+              ordersSyncMessage: orders.length ? '' : s.ordersSyncMessage,
+              newOrdersCount: firstLoad ? s.newOrdersCount : s.newOrdersCount + freshIds.length,
+            }
           }
+          return {
+            pendingOrders: next,
+            pendingNewCount: freshIds.length,
+            lastOrdersSyncAt: now,
+            ordersSyncStatus: 'ok',
+            ordersSyncMessage: '',
+            newOrdersCount: s.newOrdersCount + freshIds.length,
+          }
+        }),
+
+      applyPendingOrders: () =>
+        set((s) => {
+          if (!s.pendingOrders.length) return {}
+          return { discoveredOrders: s.pendingOrders, pendingOrders: [], pendingNewCount: 0 }
         }),
 
       setOrdersSyncState: (ordersSyncStatus, ordersSyncMessage = '') =>
@@ -529,7 +568,7 @@ export const useStore = create<KantState>()(
         const log = [...state.activityLog.slice(1), 1]
 
         set({ lastActiveDay: today, streak: newStreak, activityLog: log })
-        get().addXp(XP_REWARDS.dailyLogin, 'Заход в KantHUB')
+        get().addXp(XP_REWARDS.dailyLogin, 'Заход в Scout')
 
         if (newStreak >= 3) get().unlock('streak_3')
         if (newStreak >= 7) get().unlock('streak_7')
@@ -577,7 +616,7 @@ export const useStore = create<KantState>()(
         set((s) => ({
           unlockedAchievements: [...s.unlockedAchievements, id],
           xp: s.xp + ach.xp,
-          toast: { id: ++toastSeq, text: `Ачивка «${ach.title}» ${ach.emoji} +${ach.xp} XP`, kind: 'achievement' },
+          toast: { id: ++toastSeq, text: `Ачивка «${ach.title}» · +${ach.xp} XP`, kind: 'achievement' },
         }))
       },
 
@@ -600,6 +639,7 @@ export const useStore = create<KantState>()(
             bio: '',
             services: '',
             portfolioFilled: false,
+            scoutMatch: createScoutMatchProfile(1),
           },
           xp: 0,
           streak: 0,
@@ -614,6 +654,8 @@ export const useStore = create<KantState>()(
           savedOrders: [],
           sentResponses: [],
           discoveredOrders: [],
+          pendingOrders: [],
+          pendingNewCount: 0,
           lastOrdersSyncAt: null,
           ordersSyncStatus: 'idle',
           ordersSyncMessage: '',
@@ -621,12 +663,13 @@ export const useStore = create<KantState>()(
           languageFilter: 'all',
           feedFilters: DEFAULT_FEED_FILTERS,
           dismissedOrderIds: [],
+          pendingReportOrderIds: [],
           disabledSources: [],
           pushEnabled: true,
           responseTemplates: RESPONSE_TEMPLATES,
           myTemplate: '',
           portfolioUrl: '',
-          accentColor: '#d3ab57',
+          accentColor: '#3155ff',
           appOpacity: 1,
           bgSpeed: 0.3,
           theme: 'dark',
@@ -639,7 +682,7 @@ export const useStore = create<KantState>()(
     }),
     {
       name: 'kanthub-store',
-      version: 11,
+      version: 15,
       migrate: (persisted) => {
         const state = persisted as Partial<KantState>
         const launchLog = state.launchLog && typeof state.launchLog === 'object' ? state.launchLog : {}
@@ -654,24 +697,29 @@ export const useStore = create<KantState>()(
             : state.activityLog ?? [0, 0, 0, 0, 0, 0, 0]
         // Схлопываем старые 5 уровней до двух: novice/master.
         const mapTier = (t: string): SkillTier => (t === 'master' || t === 'expert' || t === 'pro' ? 'master' : 'novice')
-        const profile = state.profile ? { ...state.profile, tier: mapTier(state.profile.tier as string) } : state.profile
-        const ff = state.feedFilters
-        const feedFilters = ff
-          ? { ...ff, tierFilter: ff.tierFilter === 'all' ? 'all' : mapTier(ff.tierFilter as string), niches: Array.isArray(ff.niches) ? ff.niches : [], budgetAsc: ff.budgetAsc ?? false, budgetMin: ff.budgetMin ?? 0, budgetMax: ff.budgetMax ?? 0 }
-          : ff
+        const profile = state.profile
+          ? {
+              ...state.profile,
+              tier: mapTier(state.profile.tier as string),
+              scoutMatch: normalizeScoutMatchProfile(state.profile.scoutMatch, state.profile.years),
+            }
+          : state.profile
         // Старые заказы в ленте могли иметь несуществующие уровни — нормализуем.
         const discoveredOrders = Array.isArray(state.discoveredOrders)
           ? state.discoveredOrders.map((o) => ({ ...o, tier: mapTier((o as Order).tier as string) }))
           : state.discoveredOrders
-        void discoveredOrders
-        // Миграция акцента: старые дефолтные (фиолет/синий/роза) → золото ренессанс-издания.
-        // Если пользователь выбрал свой цвет — он сохраняется.
-        const legacyAccents = ['#7c4dff', '#8b5cf6', '#3b82f6', '#ba6a87', '#d68aa6']
+        // Миграция старых дефолтных акцентов в холодный кобальт текущей дизайн-системы.
+        // Если пользователь выбрал собственный цвет — он сохраняется.
+        const legacyAccents = ['#7c4dff', '#8b5cf6', '#3b82f6', '#ba6a87', '#d68aa6', '#d3ab57', '#e85002', '#ff7d43', '#f9631f']
         const accentColor = legacyAccents.includes((state.accentColor ?? '').toLowerCase())
-          ? '#d3ab57'
-          : state.accentColor ?? '#d3ab57'
+          ? '#3155ff'
+          : state.accentColor ?? '#3155ff'
+        // v13: вкладка «Аналитика» удалена — сохранённый экран уводим на ленту.
+        const screen: Screen =
+          state.screen && state.screen !== ('analytics' as string) ? (state.screen as Screen) : 'orders'
         return {
           ...state,
+          screen,
           banned: false,
           banReason: null,
           dampingStrikes: 0,
@@ -679,13 +727,18 @@ export const useStore = create<KantState>()(
           activityLog,
           launchLog,
           profile,
-          feedFilters,
+          // v15: сбрасываем только состояние фильтрации/скрытия. В старой
+          // версии залипшие фильтры могли визуально убрать всю живую ленту.
+          feedFilters: { ...DEFAULT_FEED_FILTERS },
+          disabledSources: [],
+          dismissedOrderIds: [],
           accentColor,
           // v9: сбрасываем залипший фильтр языка — у части пользователей он застрял на EN
           // и показывал почти пустую ленту (русских заказов большинство).
           languageFilter: 'all',
-          // v7: чистим кэш ленты разово — чтобы ранее отфильтрованный мусор (резюме/реклама) исчез сразу.
-          discoveredOrders: [],
+          // Не обнуляем ленту при обновлении схемы: сервер обновит её после
+          // авторизации, а сохранённая копия не оставит пользователя с пустым экраном.
+          discoveredOrders: discoveredOrders ?? [],
           ordersSyncStatus: state.ordersSyncStatus ?? 'idle',
           ordersSyncMessage: state.ordersSyncMessage ?? '',
         }

@@ -1,4 +1,14 @@
 /* ===== App shell ===== */
+/* View Transition при смене темы: гасим дефолтный кросс-фейд, новая тема
+   раскрывается круговым clip-path поверх старой (см. AnimatedThemeToggler). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 0; }
+::view-transition-new(root) { z-index: 1; }
+
 .app {
   position: relative;
   isolation: isolate;
@@ -11,100 +21,6 @@
   background-blend-mode: soft-light;
   background-attachment: fixed;
   background-position: center;
-}
-/* Гранж-фон Astoria: тёмная база + лёгкое свечение акцента в углу. */
-.app-bg-static {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-.app-bg-glow {
-  position: absolute;
-  inset: 0;
-  opacity: var(--bg-opacity, 1);
-  background:
-    radial-gradient(70% 50% at 85% -10%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 60%);
-}
-.app-bg-grid {
-  display: none;
-}
-/* Ренессанс-ambient: фоновое public-domain полотно под всем приложением.
-   Тонкое, размытое, с тёплой патиной — каждый экран читается как часть издания. */
-.app-ren-ambient {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  background-image: url('/assets/renaissance/gate-clouds.jpg');
-  background-size: cover;
-  background-position: center 18%;
-  opacity: calc(var(--bg-opacity, 1) * 0.16);
-  filter: saturate(0.8) contrast(0.95) blur(1px);
-  mix-blend-mode: luminosity;
-  mask-image: radial-gradient(120% 90% at 50% 8%, #000 0%, transparent 70%);
-  -webkit-mask-image: radial-gradient(120% 90% at 50% 8%, #000 0%, transparent 70%);
-}
-.app.theme-light .app-ren-ambient {
-  mix-blend-mode: multiply;
-  opacity: calc(var(--bg-opacity, 1) * 0.1);
-}
-.editions-bg {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-.editions-bg canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-/* Киновиньетка — затемнение краёв, как в Editions. */
-.app-vignette {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: radial-gradient(125% 100% at 50% 32%, transparent 52%, rgba(0, 0, 0, 0.5) 100%);
-}
-/* Плёночное зерно — статичная фактура (без дрожащей steps-анимации, чтобы фон не «рябил»). */
-.app-grain {
-  position: absolute;
-  inset: -50%;
-  z-index: 1;
-  pointer-events: none;
-  opacity: 0.025;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-size: 180px 180px;
-}
-@keyframes grain-shift {
-  0% { transform: translate(0, 0); }
-  33% { transform: translate(-4%, 3%); }
-  66% { transform: translate(3%, -2%); }
-  100% { transform: translate(0, 0); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .app-grain {
-    animation: none;
-  }
-}
-.app.theme-light .app-vignette {
-  background: radial-gradient(125% 100% at 50% 32%, transparent 60%, rgba(80, 76, 70, 0.22) 100%);
-}
-.app.theme-light .app-grain {
-  mix-blend-mode: multiply;
-  opacity: 0.04;
-}
-.app::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  background: linear-gradient(180deg, rgba(15, 15, 15, 0.12), rgba(15, 15, 15, 0.45));
 }
 .app-body {
   position: relative;
@@ -769,13 +685,17 @@
 /* ===== Минималистичная панель фильтров над лентой ===== */
 .feed-filters-wrap {
   position: relative;
-  margin-bottom: 18px;
+  margin: -8px 0 -2px;
 }
 .feed-filters {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 2px;
+  /* Щедрый вертикальный паддинг, чтобы мягкое свечение активных плашек
+     ПОЛНОСТЬЮ помещалось внутри скролл-контейнера и не обрезалось: overflow-x:auto
+     форсит overflow-y в auto, поэтому всё за пределами padding-box отсекается.
+     Радиус свечения плашки (~14px) < паддинга (16px) — обрезки нет. */
+  padding: 16px 4px;
   overflow-x: auto;
   scroll-behavior: smooth;
   scrollbar-width: none;
@@ -914,7 +834,12 @@
   color: var(--accent-ink, #fff);
   background: var(--accent);
   border-color: var(--accent);
-  box-shadow: 0 4px 18px var(--accent-glow);
+  /* Мягкое обволакивающее свечение с ограниченным радиусом (≤14px),
+     чтобы целиком помещалось в паддинг скролл-контейнера. */
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 1px 6px color-mix(in srgb, var(--accent-glow) 85%, transparent),
+    0 0 14px color-mix(in srgb, var(--accent-glow) 70%, transparent);
 }
 .fbar-chip.ghost {
   background: none;
@@ -973,297 +898,16 @@
 }
 
 /* ===== Order Card ===== */
-.oc {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  padding: 20px 22px;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  -webkit-backdrop-filter: blur(var(--blur-sm));
-  backdrop-filter: blur(var(--blur-sm));
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  transition: border-color 0.2s ease, transform 0.16s ease, box-shadow 0.2s ease;
-}
-.oc:hover {
-  border-color: var(--accent);
-  transform: translateY(-2px);
-  box-shadow: var(--shadow-md);
-}
-.oc-hot::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 16px;
-  bottom: 16px;
-  width: 3px;
-  background: var(--amber);
-}
-.oc-scam {
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-.oc-scam-tag {
-  flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  color: #fff;
-  background: var(--red);
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-.oc-report.on {
-  color: var(--red);
-  background: var(--red-soft);
-}
+
 
 /* Верхняя строка: источник · время · скрыть */
-.oc-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.oc-src {
-  min-width: 0;
-  flex: 1 1 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-2);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.oc-dot {
-  flex: 0 0 7px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--exc, var(--accent));
-}
-.oc-time {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex: 0 0 auto;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  color: var(--text-3);
-}
-.oc-hot-tag {
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  color: var(--amber);
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: var(--amber-soft);
-}
-.oc-hide {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--text-3);
-  transition: color 0.15s, background 0.15s;
-}
-.oc-hide:hover {
-  color: var(--text-1);
-  background: var(--surface-2);
-}
-.oc-save {
-  flex: 0 0 auto;
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  color: var(--accent);
-  background: var(--accent-soft);
-  border: 1px solid transparent;
-  transition: color 0.15s, background 0.15s, border-color 0.15s, transform 0.1s;
-}
-.oc-save:hover {
-  border-color: var(--accent);
-}
-.oc-save:active {
-  transform: scale(0.9);
-}
-.oc-save.on {
-  color: var(--accent-ink, #fff);
-  background: var(--accent);
-}
 
-.oc-title {
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 600;
-  letter-spacing: 0.005em;
-  margin: 14px 0 7px;
-  cursor: pointer;
-  line-height: 1.12;
-  color: var(--text-0);
-  transition: color 0.15s ease;
-}
-.oc-title:hover {
-  color: var(--accent);
-}
-.oc-desc {
-  font-size: 13px;
-  color: var(--text-2);
-  line-height: 1.5;
-  cursor: pointer;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.oc-desc.open {
-  -webkit-line-clamp: unset;
-}
+
 /* Минимальная премиальная стрелка раскрытия описания. */
-.oc-expand {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 8px;
-  padding: 2px 0;
-  font-size: 11.5px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  color: var(--text-3);
-  transition: color 0.15s ease;
-}
-.oc-expand:hover {
-  color: var(--text-1);
-}
-.oc-expand svg {
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.oc-expand.open svg {
-  transform: rotate(180deg);
-}
-.oc-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 12px 0 0;
-}
-.oc-tier,
-.oc-tag {
-  padding: 4px 10px;
-  border-radius: 0;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.oc-tier {
-  color: var(--tc);
-  border: 1px solid color-mix(in srgb, var(--tc) 40%, transparent);
-}
-.oc-tag {
-  color: var(--text-2);
-  border: 1px solid var(--border);
-}
+
 
 /* Низ: цена + действия */
-.oc-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 3px dotted var(--border-strong);
-}
-.oc-price {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  min-width: 0;
-}
-.oc-budget {
-  font-family: var(--font-display);
-  font-size: 28px;
-  font-weight: 700;
-  color: var(--accent);
-  line-height: 1;
-}
-.oc-budget-deal {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--text-1);
-}
-.oc-floor {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-3);
-  white-space: nowrap;
-}
-.oc-floor.low {
-  color: var(--amber);
-}
-.oc-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-.oc-icon-btn {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-sm);
-  color: var(--text-2);
-  background: transparent;
-  border: 1px solid var(--border-strong);
-  transition: all 0.15s;
-}
-.oc-icon-btn:hover {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.oc-respond {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 9px 18px;
-  border-radius: var(--radius-sm);
-  font-family: var(--font);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--accent-ink, #fff);
-  background: var(--accent);
-  outline: 1px solid var(--accent);
-  outline-offset: 2px;
-  transition: transform 0.12s, filter 0.18s;
-}
-.oc-respond:hover {
-  transform: translateY(-1px);
-  filter: brightness(1.08);
-}
-.oc-respond.done {
-  background: transparent;
-  color: var(--accent);
-  outline-color: var(--border-strong);
-  cursor: default;
-}
+
 
 @media (max-width: 1060px) {
   .orders-workspace {
@@ -1301,17 +945,6 @@
     flex-direction: column;
   }
   /* Низ карточки заказа: цена и кнопки в столбик, чтобы не наезжали */
-  .oc-foot {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 14px;
-  }
-  .oc-actions {
-    width: 100%;
-  }
-  .oc-respond {
-    flex: 1;
-  }
 }
 
 /* ===== Mini App: загрузка / ошибка авторизации ===== */
@@ -1515,26 +1148,62 @@
   align-items: flex-start;
   gap: 4px;
   padding: 16px 14px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-strong);
-  background: transparent;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--border-strong) 65%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--surface) 58%, transparent) 0%,
+    color-mix(in srgb, var(--surface) 18%, transparent) 100%
+  );
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
   cursor: pointer;
   text-align: left;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.08s ease;
+  overflow: hidden;
+  isolation: isolate;
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 28%, transparent),
+    0 8px 22px rgba(0, 0, 0, 0.16);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.1s ease,
+    box-shadow 0.18s ease;
+}
+/* Глянцевый блик по верхнему краю — фирменный признак стеклянных карточек. */
+.plan-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: radial-gradient(
+    120% 80% at 18% -12%,
+    color-mix(in srgb, #fff 24%, transparent),
+    transparent 62%
+  );
+  pointer-events: none;
 }
 .plan-card:active {
   transform: scale(0.98);
 }
 .plan-card.on {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--accent) 26%, transparent) 0%,
+    color-mix(in srgb, var(--accent) 8%, transparent) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, #fff 42%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent),
+    0 10px 28px var(--accent-glow),
+    0 0 22px color-mix(in srgb, var(--accent-glow) 60%, transparent);
 }
 .plan-badge {
   position: absolute;
   top: -9px;
   right: 12px;
-  padding: 2px 9px;
-  border-radius: 0;
+  z-index: 1;
+  padding: 3px 9px;
+  border-radius: 999px;
   font-family: var(--font);
   font-size: 9.5px;
   font-weight: 700;
@@ -1542,6 +1211,7 @@
   text-transform: uppercase;
   color: var(--accent-ink, #fff);
   background: var(--accent);
+  box-shadow: 0 3px 12px var(--accent-glow);
 }
 .plan-name {
   font-family: var(--font);
@@ -1575,5 +1245,266 @@
   margin-top: 12px;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--amber, #fbbf24);
+  color: var(--amber, #5f6974);
+}
+
+/* ===== Trial start ===== */
+.trial-start {
+  position: relative;
+  z-index: 2;
+  min-height: 100dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  padding: 24px 16px;
+}
+
+.trial-card {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 720px;
+  margin: auto;
+  padding: 38px 34px 30px;
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-1);
+  background-image: var(--paper-soft);
+  background-blend-mode: soft-light;
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-soft);
+  text-align: center;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 48px;
+}
+
+.trial-card > *:not(.glass-decor) {
+  position: relative;
+  z-index: 1;
+}
+
+.trial-logo {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  display: grid;
+  place-items: center;
+  border-radius: 18px;
+  background: var(--text-0);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 34px;
+  font-weight: 700;
+  box-shadow: 0 18px 36px rgba(22, 22, 18, 0.13);
+}
+
+.trial-title {
+  margin: 10px 0 10px;
+  font-family: var(--font-display);
+  font-size: clamp(34px, 7vw, 56px);
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 0.95;
+  color: var(--text-0);
+}
+
+.trial-sub {
+  max-width: 560px;
+  margin: 0 auto 20px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.trial-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 auto 22px;
+}
+
+.trial-summary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.trial-features {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 auto 22px;
+  text-align: left;
+}
+
+.trial-feature {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 13px;
+  min-height: 94px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+}
+
+.trial-feature svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--text-0);
+}
+
+.trial-feature b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-0);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.trial-feature span {
+  display: block;
+  color: var(--text-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.trial-cta {
+  width: min(100%, 360px);
+  justify-content: center;
+}
+
+.trial-note {
+  margin: 12px 0 0;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.trial-decor-1 {
+  top: 36px;
+  left: 42px;
+  --gd-rot: -9deg;
+  opacity: 0.28;
+}
+
+.trial-decor-2 {
+  right: 44px;
+  bottom: 38px;
+  --gd-rot: 12deg;
+  opacity: 0.26;
+}
+
+/* ===== Декоративные стеклянные 3D-объекты (Glass Dispersion) ===== */
+.glass-decor {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  z-index: 0;
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.14))
+    drop-shadow(0 0 8px color-mix(in srgb, var(--accent-glow) 14%, transparent));
+  will-change: transform;
+}
+.glass-decor.floats {
+  animation: glass-float 9s ease-in-out infinite;
+}
+@keyframes glass-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--gd-rot, 0deg));
+  }
+  50% {
+    transform: translateY(-13px) rotate(calc(var(--gd-rot, 0deg) + 2deg));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-decor.floats {
+    animation: none;
+  }
+}
+
+/* --- Paywall: два стеклянных объекта в hero, за контентом --- */
+.paywall-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  overflow: clip;
+  overflow-clip-margin: 56px;
+}
+.paywall-card > *:not(.glass-decor) {
+  position: relative;
+  z-index: 1;
+}
+.pw-decor-1 {
+  top: 32px;
+  left: 38px;
+  --gd-rot: -8deg;
+  opacity: 0.42;
+}
+.pw-decor-2 {
+  top: 34px;
+  right: 38px;
+  --gd-rot: 10deg;
+  opacity: 0.38;
+}
+
+/* --- PRO-апселл (Нейро / Блогеры): стекло вокруг маскота --- */
+
+
+.pu-decor-1 {
+  top: 7%;
+  left: 58px;
+  --gd-rot: -10deg;
+  opacity: 0.34;
+}
+.pu-decor-2 {
+  bottom: 8%;
+  right: 58px;
+  --gd-rot: 12deg;
+  opacity: 0.32;
+}
+
+/* --- Пустое состояние «Избранное»: стекло как иллюстрация --- */
+
+
+.se-decor {
+  top: 18px;
+  right: 22px;
+  --gd-rot: 8deg;
+  opacity: 0.28;
+}
+
+@media (max-width: 480px) {
+  .pw-decor-1,
+  .pw-decor-2,
+  .pu-decor-1,
+  .pu-decor-2 {
+    opacity: 0.24;
+  }
+
+  .trial-card {
+    padding: 30px 16px 24px;
+  }
+
+  .trial-features {
+    grid-template-columns: 1fr;
+  }
+
+  .trial-summary {
+    justify-content: flex-start;
+  }
+
+  .trial-decor-1,
+  .trial-decor-2 {
+    opacity: 0.18;
+  }
 }

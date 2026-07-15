@@ -1,9 +1,12 @@
 import type { Order } from '@/data/catalog'
 import type { TgAuthUser } from '@/types/global'
 import { getInitData } from '@/lib/telegram'
+import type { ScoutMatchProfile } from '@/lib/scoutMatch'
 
 export interface SecurityState {
   pinSet: boolean
+  /** Длина сохранённого PIN (4–6). 0 — неизвестно (старые записи). */
+  pinLength?: number
   biometricEnabled: boolean
   pushEnabled: boolean
   locked: boolean
@@ -25,6 +28,11 @@ export interface SubscriptionState {
   neuro?: boolean
   tier?: 'owner' | 'pro' | 'base' | 'none'
   trial?: boolean
+  trialAvailable?: boolean
+  frozen?: boolean
+  freezeEndsAt?: number
+  canFreeze?: boolean
+  freezeCooldownUntil?: number
   until: number
   period: string
   subscribeUrl: string
@@ -130,6 +138,83 @@ export async function authInit(): Promise<AuthInitResult> {
   return { ok: false, error: res.data?.error ?? 'network' }
 }
 
+/** Отмечает на сервере, что пользователь прошёл онбординг (флаг переживает переустановку клиента). */
+export async function markOnboarded(): Promise<void> {
+  await api('/api/profile/onboarded', { method: 'POST' }).catch(() => undefined)
+}
+
+/** Сбрасывает онбординг для самого себя — стартовый экран покажется заново. */
+export async function resetOnboarding(): Promise<void> {
+  await api('/api/profile/reset-onboarding', { method: 'POST' }).catch(() => undefined)
+}
+
+export async function saveScoutMatchProfile(
+  profile: ScoutMatchProfile,
+): Promise<{ ok: boolean; profile?: ScoutMatchProfile }> {
+  const res = await api<{ ok: boolean; profile: ScoutMatchProfile }>('/api/profile/scout-match', {
+    method: 'POST',
+    body: { profile },
+  })
+  return res.ok && res.data?.ok ? res.data : { ok: false }
+}
+
+export async function fetchScoutMatchExplanation(order: Order): Promise<{
+  ok: boolean
+  explanation: string
+  cachedAt?: number
+  fallback?: boolean
+}> {
+  const res = await api<{
+    ok: boolean
+    explanation?: string
+    cachedAt?: number
+    fallback?: boolean
+  }>('/api/scout-match/explain', {
+    method: 'POST',
+    body: {
+      order: {
+        id: order.id,
+        title: order.title,
+        description: order.description,
+        budget: order.budget,
+        niche: order.niche,
+        tags: order.tags,
+        deadlineDays: order.deadlineDays,
+        updatedAt: order.discoveredAt ?? 0,
+      },
+    },
+    timeoutMs: 22_000,
+  })
+  return res.ok && res.data?.ok
+    ? {
+        ok: true,
+        explanation: res.data.explanation ?? '',
+        cachedAt: res.data.cachedAt,
+        fallback: res.data.fallback,
+      }
+    : { ok: false, explanation: '' }
+}
+
+/** Активировать бесплатный PRO-триал на 3 дня. Доступен один раз на Telegram ID. */
+export async function startTrialSubscription(): Promise<{ ok: boolean; error?: string; subscription?: SubscriptionState }> {
+  const res = await api<{ ok: boolean; error?: string; subscription?: SubscriptionState }>('/api/subscription/trial/start', {
+    method: 'POST',
+  })
+  return res.ok && res.data ? res.data : { ok: false, error: res.data?.error ?? 'network', subscription: res.data?.subscription }
+}
+
+/** Заморозить подписку (пауза доступа, сохранение оставшихся дней). */
+export async function freezeSubscription(): Promise<{ ok: boolean; error?: string; retryAt?: number; subscription?: SubscriptionState }> {
+  const res = await api<{ ok: boolean; error?: string; retryAt?: number; subscription?: SubscriptionState }>('/api/subscription/freeze', { method: 'POST' })
+  return res.ok && res.data ? res.data : { ok: false, error: 'network' }
+}
+
+/** Разморозить подписку досрочно. */
+export async function unfreezeSubscription(): Promise<{ ok: boolean; error?: string; subscription?: SubscriptionState }> {
+  const res = await api<{ ok: boolean; error?: string; subscription?: SubscriptionState }>('/api/subscription/unfreeze', { method: 'POST' })
+  return res.ok && res.data ? res.data : { ok: false, error: 'network' }
+}
+
 interface PinResult {
   ok: boolean
   security?: SecurityState
@@ -198,9 +283,17 @@ export async function fetchMe(): Promise<{ ok: boolean; user?: TgAuthUser; secur
 }
 
 /** Данные доступны только при сессии уровня 2 (пройден второй фактор). */
+export class OrdersFetchError extends Error {
+  constructor(public readonly status: number) {
+    super(status === 0 ? 'orders_network_error' : `orders_http_${status}`)
+    this.name = 'OrdersFetchError'
+  }
+}
+
 export async function fetchOrders(): Promise<Order[]> {
   const res = await api<{ ok: boolean; orders: Order[] }>('/api/orders', { timeoutMs: 40000 })
-  return res.ok && res.data?.orders ? res.data.orders : []
+  if (!res.ok || !Array.isArray(res.data?.orders)) throw new OrdersFetchError(res.status)
+  return res.data.orders
 }
 
 // ===== Блогеры (лидген клиентов с YouTube) =====
@@ -271,12 +364,48 @@ export async function adminBroadcast(text: string, onlySubscribers: boolean): Pr
   return res.ok && res.data ? { ok: true, sent: res.data.sent, total: res.data.total } : { ok: false }
 }
 
-export async function reportOrderScam(orderId: string, undo = false): Promise<boolean> {
-  const res = await api<{ ok: boolean; scam: boolean }>('/api/orders/report', {
+export async function reportOrderScam(order: Order): Promise<{ ok: boolean; pending?: boolean; scam?: boolean; error?: string }> {
+  const res = await api<{ ok: boolean; pending?: boolean; scam?: boolean; error?: string }>('/api/orders/report', {
     method: 'POST',
-    body: { orderId, undo },
+    body: {
+      orderId: order.id,
+      orderTitle: order.title,
+      sourceId: order.exchangeId,
+      url: order.url,
+    },
   })
-  return res.ok && !!res.data?.ok ? !!res.data.scam : !undo
+  return res.ok && res.data?.ok ? res.data : { ok: false, error: res.data?.error ?? 'network' }
+}
+
+export interface OrderReportModeration {
+  id: string
+  orderId: string
+  orderTitle: string
+  sourceId: string
+  url: string
+  reporterTelegramId: number
+  reporterUsername: string
+  reporterName: string
+  status: 'pending' | 'approved' | 'rejected'
+  createdAt: number
+  reviewedAt?: number
+  reviewedBy?: number
+}
+
+export async function fetchOrderReports(): Promise<OrderReportModeration[]> {
+  const res = await api<{ ok: boolean; reports: OrderReportModeration[] }>('/api/admin/reports', { timeoutMs: 20000 })
+  return res.ok && res.data?.reports ? res.data.reports : []
+}
+
+export async function resolveOrderReport(
+  id: string,
+  action: 'approve' | 'reject',
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await api<{ ok: boolean; error?: string }>(`/api/admin/reports/${encodeURIComponent(id)}/resolve`, {
+    method: 'POST',
+    body: { action },
+  })
+  return res.ok && res.data?.ok ? { ok: true } : { ok: false, error: res.data?.error ?? 'network' }
 }
 
 export async function adminGrant(
@@ -313,11 +442,19 @@ export async function adminDeleteUser(
 }
 
 // ===== Admin: чат поддержки =====
+export interface SupportAttachment {
+  id: string
+  name: string
+  mime: string
+  size: number
+  url: string
+}
 export interface SupportMsg {
   id: string
   from: 'user' | 'admin'
   text: string
   at: number
+  attachments?: SupportAttachment[]
 }
 export interface SupportConversation {
   telegramId: number
@@ -363,6 +500,18 @@ export async function sendSupportMessage(text: string): Promise<{ ok: boolean; e
     method: 'POST',
     body: { text },
     timeoutMs: 15000,
+  })
+  return res.ok && res.data?.ok ? { ok: true } : { ok: false, error: res.data?.error ?? 'network' }
+}
+
+export async function sendSupportMessageWithAttachments(
+  text: string,
+  attachments: { name: string; mime: string; dataUrl: string }[],
+): Promise<{ ok: boolean; error?: string }> {
+  const res = await api<{ ok: boolean; error?: string }>('/api/support/message', {
+    method: 'POST',
+    body: { text, attachments },
+    timeoutMs: 30000,
   })
   return res.ok && res.data?.ok ? { ok: true } : { ok: false, error: res.data?.error ?? 'network' }
 }
@@ -423,6 +572,68 @@ export async function arenaComplete(
   return { ok: false, error: res.data?.error ?? 'network', retryMs: res.data?.retryMs }
 }
 
+// ===== Новости: серверный RSS-кеш, без запросов к внешним источникам из клиента =====
+export type NewsCategory =
+  | 'Монтаж'
+  | 'AI'
+  | 'Premiere Pro'
+  | 'DaVinci'
+  | 'After Effects'
+  | 'CapCut'
+  | 'YouTube'
+  | 'Reels/Shorts'
+  | 'Motion Design'
+  | 'Creator'
+  | 'Plugins'
+  | 'Workflow'
+
+export interface NewsItem {
+  id: string
+  source: string
+  sourceName: string
+  title: string
+  summary: string
+  url: string
+  originalTitle: string
+  originalSummary: string
+  originalLanguage: 'ru' | 'en'
+  originalUrl: string
+  originalContent: string
+  imageUrl?: string
+  titleRu: string
+  summaryRu: string
+  translated: boolean
+  translationProvider?: 'neuro'
+  translationCachedAt?: number
+  translationError?: 'provider_unavailable' | 'translation_failed'
+  publishedAt: number
+  category: NewsCategory
+  tags: NewsCategory[]
+}
+
+export async function fetchNews(): Promise<{ ok: boolean; items: NewsItem[]; updatedAt?: number }> {
+  const res = await api<{ ok: boolean; items: NewsItem[]; updatedAt: number }>('/api/news', { timeoutMs: 20_000 })
+  return res.ok && res.data?.ok
+    ? { ok: true, items: res.data.items ?? [], updatedAt: res.data.updatedAt }
+    : { ok: false, items: [] }
+}
+
+export interface NewsDetail {
+  item: NewsItem
+  detailSummaryRu: string
+  keyPoints: string[]
+  editorTakeaway: string
+  aiGenerated: boolean
+  detailCachedAt: number
+}
+
+export async function fetchNewsDetail(id: string): Promise<{ ok: boolean; detail?: NewsDetail }> {
+  const res = await api<{ ok: boolean; detail: NewsDetail }>(`/api/news/${encodeURIComponent(id)}/detail`, {
+    timeoutMs: 26_000,
+  })
+  return res.ok && res.data?.ok ? res.data : { ok: false }
+}
+
 // ===== Market (слив заказов за процент) =====
 export interface MarketListing {
   id: string
@@ -465,18 +676,22 @@ export interface NeuroUsage {
   unlimited: boolean
   chat: { used: number; limit: number }
   client: { used: number; limit: number }
+  clientAnalyze?: { used: number; limit: number }
+  response?: { used: number; limit: number }
+  orderAnalyze?: { used: number; limit: number }
 }
 
 export async function neuroChat(
   mode: 'client' | 'chat',
   messages: NeuroMessage[],
   coach = false,
+  analyze = false,
 ): Promise<{ ok: boolean; reply?: string; orders?: Order[]; followups?: string[]; error?: string; usage?: NeuroUsage }> {
   const res = await api<{ ok: boolean; reply: string; orders?: Order[]; followups?: string[]; error?: string; usage?: NeuroUsage }>(
     '/api/neuro/chat',
     {
       method: 'POST',
-      body: { mode, messages, coach },
+      body: { mode, messages, coach, analyze },
       timeoutMs: 120000,
     },
   )
@@ -487,7 +702,17 @@ export async function neuroChat(
 }
 
 export async function fetchNeuroUsage(): Promise<NeuroUsage | null> {
-  const res = await api<{ ok: boolean; unlimited?: boolean; chat?: { used: number; limit: number }; client?: { used: number; limit: number }; used?: number; limit?: number }>(
+  const res = await api<{
+    ok: boolean
+    unlimited?: boolean
+    chat?: { used: number; limit: number }
+    client?: { used: number; limit: number }
+    clientAnalyze?: { used: number; limit: number }
+    response?: { used: number; limit: number }
+    orderAnalyze?: { used: number; limit: number }
+    used?: number
+    limit?: number
+  }>(
     '/api/neuro/usage',
   )
   if (res.ok && res.data?.ok) {
@@ -495,7 +720,10 @@ export async function fetchNeuroUsage(): Promise<NeuroUsage | null> {
     // Совместимость со старой формой ответа сервера ({ used, limit }) — чтобы экран не падал.
     const chat = d.chat ?? { used: d.used ?? 0, limit: d.limit ?? 200 }
     const client = d.client ?? { used: d.used ?? 0, limit: d.limit ?? 100 }
-    return { unlimited: !!d.unlimited, chat, client }
+    const clientAnalyze = d.clientAnalyze ?? { used: 0, limit: 20 }
+    const response = d.response ?? { used: 0, limit: 60 }
+    const orderAnalyze = d.orderAnalyze ?? { used: 0, limit: 40 }
+    return { unlimited: !!d.unlimited, chat, client, clientAnalyze, response, orderAnalyze }
   }
   return null
 }
@@ -524,13 +752,15 @@ export async function neuroRespond(
   order: { title: string; description: string; budget: number; niche: string; recommended: number; language?: 'ru' | 'en' },
   profile: { years: number; tier: string; name: string },
   style?: string,
-): Promise<{ ok: boolean; text?: string; price?: number; error?: string }> {
-  const res = await api<{ ok: boolean; text: string; price: number; error?: string }>('/api/neuro/respond', {
+): Promise<{ ok: boolean; text?: string; price?: number; error?: string; usage?: NeuroUsage }> {
+  const res = await api<{ ok: boolean; text: string; price: number; error?: string; usage?: NeuroUsage }>('/api/neuro/respond', {
     method: 'POST',
     body: { order, profile, style },
     timeoutMs: 45000,
   })
-  return res.ok && res.data?.ok ? { ok: true, text: res.data.text, price: res.data.price } : { ok: false, error: res.data?.error ?? 'network' }
+  return res.ok && res.data?.ok
+    ? { ok: true, text: res.data.text, price: res.data.price, usage: res.data.usage }
+    : { ok: false, error: res.data?.error ?? 'network', usage: res.data?.usage }
 }
 
 export async function neuroAnalyzeOrder(order: {
@@ -539,13 +769,15 @@ export async function neuroAnalyzeOrder(order: {
   description: string
   budget: number
   recommended: number
-}): Promise<{ ok: boolean; risk?: OrderRisk; error?: string }> {
-  const res = await api<{ ok: boolean; risk: OrderRisk; error?: string }>('/api/neuro/analyze-order', {
+}): Promise<{ ok: boolean; risk?: OrderRisk; error?: string; usage?: NeuroUsage }> {
+  const res = await api<{ ok: boolean; risk: OrderRisk; error?: string; usage?: NeuroUsage }>('/api/neuro/analyze-order', {
     method: 'POST',
     body: { order },
     timeoutMs: 45000,
   })
-  return res.ok && res.data?.ok ? { ok: true, risk: res.data.risk } : { ok: false, error: res.data?.error ?? 'network' }
+  return res.ok && res.data?.ok
+    ? { ok: true, risk: res.data.risk, usage: res.data.usage }
+    : { ok: false, error: res.data?.error ?? 'network', usage: res.data?.usage }
 }
 
 export async function neuroImproveProfile(input: {

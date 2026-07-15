@@ -37,7 +37,12 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
   const lockSeconds = useCountdown(lockedUntil)
 
   const target = phase === 'confirm' ? confirmPin : pin
-  const maxLen = 6
+  // В verify знаем длину сохранённого PIN — показываем ровно столько точек и авто-подтверждаем.
+  const knownLen =
+    mode === 'verify' && security.pinLength && security.pinLength >= 4 && security.pinLength <= 6
+      ? security.pinLength
+      : 0
+  const maxLen = knownLen || 6
   const isLocked = lockedUntil > Date.now()
 
   const title =
@@ -114,8 +119,9 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
           reset()
         }
       }
-    } else if (pin.length >= 4) {
-      // в verify подтверждаем по кнопке, чтобы 5-значные PIN не отправлялись на 4-й цифре
+    } else if (mode === 'verify' && knownLen && pin.length === knownLen) {
+      // Длина PIN известна — подтверждаем автоматически, без кнопки «Войти».
+      void submitVerify(pin)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pin, confirmPin, phase])
@@ -187,7 +193,7 @@ export default function Lock({ mode, security, onUnlocked }: LockProps) {
         <div className="lock-logo">
           <IconShield width={26} height={26} />
         </div>
-        <p className="kicker">KANT HUB · ЗАЩИТА</p>
+        <p className="kicker">SCOUT · ЗАЩИТА</p>
 
         {askBiometric ? (
           <>

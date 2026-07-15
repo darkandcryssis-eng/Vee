@@ -2,6 +2,8 @@
 logs
 *.log
 npm-debug.log*
+*.tar.gz
+.deploy-staging
 
 # Dependencies
 node_modules
@@ -30,3 +32,5 @@ _backup-*
 #  шрифты — в public/assets/fonts; дамп Shopify — проприетарный, не коммитим)
 готовые фотки/
 шрифты/
+Сделанные готовые фотки/
+*готовые фотки*/

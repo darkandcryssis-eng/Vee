@@ -152,7 +152,7 @@ export async function enableBiometricWithPin(pin: string): Promise<boolean> {
   if (!bm.isBiometricAvailable) return false
   const granted = await new Promise<boolean>((resolve) => {
     if (bm.isAccessGranted) return resolve(true)
-    bm.requestAccess({ reason: 'Быстрый вход в KantHUB по биометрии' }, (ok) => resolve(ok))
+    bm.requestAccess({ reason: 'Быстрый вход в Scout по биометрии' }, (ok) => resolve(ok))
   })
   if (!granted) return false
   return new Promise<boolean>((resolve) => {
@@ -172,7 +172,7 @@ export async function authenticateBiometric(): Promise<string | null> {
   if (!bm.isBiometricAvailable) return null
   return new Promise<string | null>((resolve) => {
     try {
-      bm.authenticate({ reason: 'Вход в KantHUB' }, (ok, token) => resolve(ok && token ? token : null))
+      bm.authenticate({ reason: 'Вход в Scout' }, (ok, token) => resolve(ok && token ? token : null))
     } catch {
       resolve(null)
     }

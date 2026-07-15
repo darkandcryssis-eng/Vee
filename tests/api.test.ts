@@ -42,6 +42,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = 'test'
   process.env.DISABLE_DEV_AUTH = '1'
   process.env.VITEST = 'true'
+  process.env.NEURO_API_KEY = 'integration-test-neuro-key'
   const mod = await import('../server/index')
   app = mod.app
 })
@@ -53,6 +54,8 @@ describe('Mini App auth flow', () => {
     expect(res.body.ok).toBe(true)
     expect(res.body.token).toBeTruthy()
     expect(res.body.security.pinSet).toBe(false)
+    expect(res.body.subscription.active).toBe(false)
+    expect(res.body.subscription.trialAvailable).toBe(true)
   })
 
   it('отклоняет поддельный initData', async () => {
@@ -92,6 +95,108 @@ describe('Mini App auth flow', () => {
     const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${setup.body.token}`)
     expect(me.body.level).toBe(2)
     expect(me.body.security.pinSet).toBe(true)
+  })
+
+  it('триал активируется вручную после PIN и не выдаётся повторно', async () => {
+    const init = await initLevel1(newUser())
+    const denied = await request(app)
+      .post('/api/subscription/trial/start')
+      .set('Authorization', `Bearer ${init.body.token}`)
+    expect(denied.status).toBe(403)
+
+    const setup = await request(app)
+      .post('/api/auth/pin/setup')
+      .set('Authorization', `Bearer ${init.body.token}`)
+      .send({ pin: '4812' })
+
+    const started = await request(app)
+      .post('/api/subscription/trial/start')
+      .set('Authorization', `Bearer ${setup.body.token}`)
+    expect(started.status).toBe(200)
+    expect(started.body.subscription.active).toBe(true)
+    expect(started.body.subscription.tier).toBe('pro')
+    expect(started.body.subscription.neuro).toBe(true)
+    expect(started.body.subscription.trial).toBe(true)
+    expect(started.body.subscription.trialAvailable).toBe(false)
+
+    const second = await request(app)
+      .post('/api/subscription/trial/start')
+      .set('Authorization', `Bearer ${setup.body.token}`)
+    expect(second.status).toBe(409)
+    expect(second.body.error).toBe('trial_not_available')
+  })
+
+  it('базовый тариф не открывает PRO-раздел блогеров прямым запросом', async () => {
+    const user = newUser()
+    const init = await initLevel1(user)
+    const setup = await request(app)
+      .post('/api/auth/pin/setup')
+      .set('Authorization', `Bearer ${init.body.token}`)
+      .send({ pin: '9531' })
+    const { updateDb } = await import('../server/db')
+    updateDb((db) => {
+      const item = db.users.find((u) => u.telegramId === user.id)
+      if (item) {
+        item.subscription = {
+          active: true,
+          until: Date.now() + 30 * 24 * 60 * 60 * 1000,
+          period: 'month',
+          tier: 'base',
+          source: 'tribute',
+          updatedAt: Date.now(),
+        }
+      }
+    })
+
+    const res = await request(app).get('/api/bloggers').set('Authorization', `Bearer ${setup.body.token}`)
+    expect(res.status).toBe(402)
+    expect(res.body.error).toBe('pro_required')
+  })
+
+  it('лимитирует AI-отклик и разбор заказа на сервере', async () => {
+    const user = newUser()
+    const init = await initLevel1(user)
+    const setup = await request(app)
+      .post('/api/auth/pin/setup')
+      .set('Authorization', `Bearer ${init.body.token}`)
+      .send({ pin: '6391' })
+    const { updateDb } = await import('../server/db')
+    const today = new Date().toISOString().slice(0, 10)
+    updateDb((db) => {
+      const item = db.users.find((u) => u.telegramId === user.id)
+      if (item) {
+        item.subscription = {
+          active: true,
+          until: Date.now() + 30 * 24 * 60 * 60 * 1000,
+          period: 'month',
+          tier: 'pro',
+          source: 'tribute',
+          updatedAt: Date.now(),
+        }
+        item.neuroUsage = { day: today, response: 60, orderAnalyze: 40 }
+      }
+    })
+
+    const respond = await request(app)
+      .post('/api/neuro/respond')
+      .set('Authorization', `Bearer ${setup.body.token}`)
+      .send({
+        order: { title: 'Монтаж Reels', description: 'Нужно сделать 5 роликов', budget: 5000, niche: 'Reels', recommended: 7000 },
+        profile: { years: 2, tier: 'master', name: 'User' },
+      })
+    expect(respond.status).toBe(429)
+    expect(respond.body.error).toBe('limit_reached')
+    expect(respond.body.usage.response).toEqual({ used: 60, limit: 60 })
+
+    const analyze = await request(app)
+      .post('/api/neuro/analyze-order')
+      .set('Authorization', `Bearer ${setup.body.token}`)
+      .send({
+        order: { id: 'limit-test', title: 'Монтаж YouTube', description: 'Нужен ролик 15 минут', budget: 12000, recommended: 15000 },
+      })
+    expect(analyze.status).toBe(429)
+    expect(analyze.body.error).toBe('limit_reached')
+    expect(analyze.body.usage.orderAnalyze).toEqual({ used: 40, limit: 40 })
   })
 
   it('отклоняет некорректный формат PIN', async () => {

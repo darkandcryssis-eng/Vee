@@ -58,8 +58,8 @@ export interface Achievement {
 
 const CORE_ACHIEVEMENTS: Achievement[] = [
   { id: 'first_response', title: 'Первый контакт', description: 'Отправить первый отклик', emoji: '🚀', xp: 50 },
-  { id: 'responses_3', title: 'На радаре', description: 'Отправить 3 отклика', emoji: '📡', xp: 70 },
-  { id: 'streak_3', title: 'Разогрев', description: '3 дня подряд в KantHUB', emoji: '🔥', xp: 75 },
+  { id: 'responses_3', title: 'В потоке', description: 'Отправить 3 отклика', emoji: '📡', xp: 70 },
+  { id: 'streak_3', title: 'Разогрев', description: '3 дня подряд в Scout', emoji: '🔥', xp: 75 },
   { id: 'streak_7', title: 'Дисциплина', description: '7 дней подряд активности', emoji: '⚡', xp: 150 },
   { id: 'responses_10', title: 'Активист', description: '10 откликов отправлено', emoji: '💬', xp: 120 },
   { id: 'responses_50', title: 'Машина откликов', description: '50 откликов отправлено', emoji: '🤖', xp: 400 },

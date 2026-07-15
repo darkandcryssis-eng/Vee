@@ -1,41 +1,50 @@
-import { useState, type ReactNode } from 'react'
-import { motion } from 'framer-motion'
-import { useStore } from '@/store/useStore'
-import type { SubscriptionState } from '@/lib/api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import NotifyNichesPicker from '@/components/NotifyNichesPicker'
-import TutorialScene, { type SceneKind } from '@/components/TutorialScene'
 import HoldButton from '@/components/HoldButton'
-import { IconCheck, IconUsers, IconStar } from '@/components/icons'
+import Stepper, { Step } from '@/components/Stepper'
+import TutorialScene, { type SceneKind } from '@/components/TutorialScene'
+import { IconCheck, IconStar, IconUsers } from '@/components/icons'
+import type { SubscriptionState } from '@/lib/api'
 import { haptic } from '@/lib/telegram'
+import { useStore } from '@/store/useStore'
 
-interface Step {
+interface TutorialStep {
   tab: string
   kicker: string
   title: string
   scene: SceneKind
   body: ReactNode
+  hold?: boolean
 }
 
-export default function Tutorial({ subscription, onDone }: { subscription: SubscriptionState | null; onDone: () => void }) {
-  const profile = useStore((s) => s.profile)
+export default function Tutorial({
+  subscription,
+  onDone,
+}: {
+  subscription: SubscriptionState | null
+  onDone: () => void
+}) {
+  const profile = useStore((state) => state.profile)
   const name = profile.name || profile.handle || 'монтажёр'
   const [step, setStep] = useState(0)
+  const screenRef = useRef<HTMLDivElement>(null)
 
-  const steps: Step[] = [
+  const steps: TutorialStep[] = [
     {
       tab: 'Старт',
-      kicker: 'KANT HUB',
+      kicker: 'SCOUT',
       title: `Добро пожаловать, ${name}`,
-      scene: 'radar',
+      scene: 'brief',
       body: (
         <>
           <p className="tut-text">
-            <b>KantHUB</b> — радар фриланс-заказов по видеомонтажу. Собираем заказы со всех бирж и Telegram-каналов в одно
-            окно, подсказываем честную цену и помогаем откликаться быстрее.
+            <b>Scout</b> собирает заказы на видеомонтаж в одном окне: Telegram, биржи, прямые лиды и полезные
+            подсказки по цене. Задача простая: быстрее видеть нормальные проекты, не демпинговать и отвечать
+            заказчику уже с готовой позицией.
           </p>
-          <div className="tut-profile">
-            <div className="prof-ava" style={{ ['--tc' as string]: 'var(--accent)' }}>
-              {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : name.charAt(0)}
+          <div className="tut-profile sc-motion-card">
+            <div className="prof-ava" style={{ ['--tc' as string]: 'var(--sc-accent)' }}>
+              {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" /> : name.charAt(0).toUpperCase()}
             </div>
             <div>
               <b>{name}</b>
@@ -47,44 +56,46 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
     },
     {
       tab: 'Заказы',
-      kicker: 'РАДАР ЗАКАЗОВ',
-      title: 'Заказы со всех площадок в одном месте',
+      kicker: 'ЛЕНТА ЗАКАЗОВ',
+      title: 'Вся лента заказов в одном месте',
       scene: 'feed',
+      hold: true,
       body: (
         <p className="tut-text">
-          Во вкладке <b>«Заказы»</b> — живая лента со всех Telegram-каналов, бирж и hh.ru. Фильтруй по нишам, языку и
-          цене «от–до», смотри рекомендованную цену по рынку и метки скам-заказов. Нажми «Отклик» — готовый текст
-          скопируется, а заказ откроется. Понравившиеся складывай в <b>«Сейвы»</b> — там же видно, по каким заказам пора
-          напомнить о себе заказчику.
+          Во вкладке <b>«Заказы»</b> живёт общая лента со всех источников. Фильтруй по нишам, языку и бюджету, смотри
+          рекомендованную цену, пометки по риску и быстро открывай отклик. Понравившиеся заказы отправляй в{' '}
+          <b>«Избранное»</b>, чтобы не терять хорошие варианты и возвращаться к ним позже.
         </p>
       ),
     },
     {
       tab: 'Инструменты',
       kicker: 'ПОЛЕЗНОЕ',
-      title: 'Калькулятор, гайды и база клиентов',
+      title: 'Цена, гайды и база клиентов',
       scene: 'tools',
       body: (
-        <div className="tut-feats">
-          <div className="tut-feat">
+        <div className="tut-feats sc-motion-stagger">
+          <div className="tut-feat sc-motion-card">
             <IconStar width={16} height={16} />
             <div>
               <b>Калькулятор цены</b>
-              <span>Хронометраж, сложность и срочность → честная вилка цены. Не продешеви.</span>
+              <span>Хронометраж, сложность, срочность и формат помогают быстро выйти на адекватную вилку.</span>
             </div>
           </div>
-          <div className="tut-feat">
+          <div className="tut-feat sc-motion-card">
             <IconCheck width={16} height={16} />
             <div>
               <b>Гайды</b>
-              <span>Как брать предоплату, поднимать цену, распознавать скам и составлять договор.</span>
+              <span>Шаблоны поведения с клиентом: предоплата, бриф, защита от скама и рост среднего чека.</span>
             </div>
           </div>
-          <div className="tut-feat">
+          <div className="tut-feat sc-motion-card">
             <IconUsers width={16} height={16} />
             <div>
-              <b>Блогеры <span className="tut-pro">PRO</span></b>
-              <span>База растущих YouTube-каналов с контактами — пиши напрямую тем, кому нужен монтажёр.</span>
+              <b>
+                Блогеры <span className="tut-pro">PRO</span>
+              </b>
+              <span>Тёплая база каналов и авторов, которым можно писать напрямую без лишней конкуренции.</span>
             </div>
           </div>
         </div>
@@ -93,15 +104,15 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
     {
       tab: 'Уведомления',
       kicker: 'TELEGRAM',
-      title: 'Выбери, что присылать в чат',
+      title: 'Оставь только нужные сигналы',
       scene: 'bell',
       body: (
         <>
           <p className="tut-text">
-            Бот пишет в Telegram о новых заказах, а по утрам присылает сводку. Выбери категории и порог цены — чтобы не
-            сыпались лишние.
+            Бот присылает новые заказы и утренние сводки прямо в Telegram. Настрой категории и порог цены, чтобы в чат
+            прилетало только то, что реально интересно тебе.
           </p>
-          <NotifyNichesPicker proUrl={subscription?.proUrl ?? ''} />
+          <NotifyNichesPicker proUrl={subscription?.proUrl ?? ''} compact />
         </>
       ),
     },
@@ -110,83 +121,123 @@ export default function Tutorial({ subscription, onDone }: { subscription: Subsc
       kicker: 'НЕЙРО · PRO',
       title: 'Тренажёр переговоров и AI-помощник',
       scene: 'neuro',
+      hold: true,
       body: (
         <p className="tut-text">
-          В разделе <b>«Нейро»</b> тренируй переговоры с ИИ-заказчиком: он играет разные типы клиентов, отвечает живым
-          голосом, а СТОП-режим разбирает твои слабые места. Умный <b>Нейро-чат</b> подсказывает цены, шаблоны и находит
-          заказы в ленте — можно говорить голосом, а к ответам идут кнопки-подсказки. AI-отклик и разбор риска заказа —
-          прямо в окне отклика. {subscription?.neuro ? 'У тебя есть доступ ✨' : 'Доступно на тарифе PRO.'}
+          В разделе <b>«Нейро»</b> есть AI-заказчик для тренировки переговоров, разбор диалога и нейро-чат, который
+          помогает с ценой, откликом и поиском по ленте. {subscription?.neuro ? 'У тебя доступ уже открыт.' : 'Функции доступны на тарифе PRO.'}
         </p>
       ),
     },
     {
       tab: 'Друзья',
       kicker: 'РЕФЕРАЛКА',
-      title: 'Приведи друга — получи дни',
+      title: 'Приглашай друзей и получай бонусные дни',
       scene: 'friends',
       body: (
         <p className="tut-text">
-          В <b>профиле → «Подписка»</b> есть твоя реферальная ссылка. Поделись ей в один тап: друг приходит по ссылке —
-          и <b>вам обоим начисляются бонусные дни</b> (другу — PRO). Зови сколько угодно, бонусы суммируются.
+          В профиле, во вкладке подписки, лежит твоя реферальная ссылка. Поделился ей, друг зарегистрировался —
+          бонусные дни получают оба. Хороший способ продлевать доступ без лишней магии.
         </p>
       ),
     },
     {
       tab: 'Готово',
       kicker: 'ВСЁ ГОТОВО',
-      title: 'Лови заказы 🎉',
+      title: 'Можно начинать ловить заказы',
       scene: 'done',
       body: (
         <p className="tut-text">
-          Доступ открыт. Открывай вкладку <b>«Заказы»</b> и откликайся первым. Удачных проектов и высоких чеков!
+          Всё на месте. Открывай вкладку <b>«Заказы»</b>, фильтруй ленту под себя и откликайся первым, пока заказ ещё
+          тёплый.
         </p>
       ),
     },
   ]
 
-  const last = step === steps.length - 1
-  const cur = steps[step]
+  const current = steps[step]
+  const isLast = step === steps.length - 1
+
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      const screen = screenRef.current
+      if (!screen) return
+      screen.scrollTop = 0
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [step])
 
   const next = () => {
     haptic('light')
-    if (last) onDone()
-    else setStep((s) => s + 1)
+    if (isLast) {
+      onDone()
+      return
+    }
+    setStep((value) => value + 1)
+  }
+
+  const goBack = () => {
+    if (step === 0) return
+    haptic('light')
+    setStep((value) => value - 1)
   }
 
   return (
-    <div className="screen tut-screen">
-      <div className="tut-tabs">
-        {steps.map((s, i) => (
-          <button
-            key={s.tab}
-            className={`tut-tab ${i === step ? 'cur' : ''} ${i < step ? 'done' : ''}`}
-            onClick={() => i <= step && setStep(i)}
-          >
-            <span className="tut-tab-bar" />
-            {s.tab}
-          </button>
+    <div ref={screenRef} className="screen tut-screen">
+      <Stepper
+        className="tut-stepper"
+        currentStep={step + 1}
+        stepLabels={steps.map((item) => item.tab)}
+        onStepChange={(nextStep) => {
+          const nextIndex = nextStep - 1
+          if (nextIndex <= step) {
+            haptic('select')
+            setStep(nextIndex)
+          }
+        }}
+        renderFooter={({ isFirst }) => (
+          <div className="tut-foot">
+            <button className="tut-skip sc-motion-pressable" onClick={onDone}>
+              Пропустить
+            </button>
+            <div className="tut-foot-actions">
+              {!isFirst && (
+                <button className="tut-back sc-motion-pressable" onClick={goBack}>
+                  Назад
+                </button>
+              )}
+              {current.hold ? (
+                <HoldButton
+                  key={current.tab}
+                  className="tut-next sc-motion-pressable"
+                  label={isLast ? 'Зажми, чтобы начать' : 'Зажми'}
+                  holdingLabel="Держи..."
+                  onComplete={next}
+                />
+              ) : (
+                <button className="tut-next sc-motion-pressable" onClick={next}>
+                  {isLast ? 'Начать' : 'Вперёд'}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      >
+        {steps.map((item) => (
+          <Step key={item.tab}>
+            <div className="tut-step-layout">
+              <div className="tut-step-visual tut-step-visual--motion sc-motion-fade-up sc-motion-delay-1">
+                <TutorialScene kind={item.scene} />
+              </div>
+              <div className="tut-step-copy sc-motion-stagger">
+                <p className="kicker">{item.kicker}</p>
+                <h1 className="tut-title">{item.title}</h1>
+                {item.body}
+              </div>
+            </div>
+          </Step>
         ))}
-      </div>
-
-      <motion.div key={step} className="tut-body" initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-        <TutorialScene kind={cur.scene} />
-        <p className="kicker">{cur.kicker}</p>
-        <h1 className="tut-title">{cur.title}</h1>
-        {cur.body}
-      </motion.div>
-
-      <div className="tut-foot">
-        <button className="tut-skip" onClick={onDone}>
-          Пропустить
-        </button>
-        <HoldButton
-          key={step}
-          className="tut-next"
-          label={last ? 'Зажми, чтобы начать' : 'Зажми'}
-          holdingLabel="Держи…"
-          onComplete={next}
-        />
-      </div>
+      </Stepper>
     </div>
   )
 }

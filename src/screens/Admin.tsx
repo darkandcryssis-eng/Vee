@@ -5,13 +5,21 @@ import {
   adminGrant,
   adminRevoke,
   adminDeleteUser,
+  resetOnboarding,
+  fetchOrderReports,
+  resolveOrderReport,
   fetchSupport,
   replySupport,
   markSupportRead,
   type AdminOverview,
+  type OrderReportModeration,
+  type SupportAttachment,
   type SupportConversation,
 } from '@/lib/api'
-import { IconUsers, IconBolt, IconShield, IconRefresh, IconTrash } from '@/components/icons'
+import { useStore } from '@/store/useStore'
+import { IconUsers, IconBolt, IconShield, IconRefresh, IconTrash, IconSparkle } from '@/components/icons'
+import { Button, PageHeader } from '@/components/ui'
+import { APP_BRAND } from '@/lib/brand'
 
 function timeAgo(ts: number) {
   if (!ts) return '—'
@@ -21,6 +29,23 @@ function timeAgo(ts: number) {
   const h = Math.floor(min / 60)
   if (h < 24) return `${h} ч назад`
   return `${Math.floor(h / 24)} дн назад`
+}
+
+function AdminAttachment({ attachment }: { attachment: SupportAttachment }) {
+  if (attachment.mime.startsWith('image/')) {
+    return <img className="admin-support-attachment-img" src={attachment.url} alt={attachment.name} loading="lazy" />
+  }
+  if (attachment.mime.startsWith('video/')) {
+    return <video className="admin-support-attachment-video" src={attachment.url} controls playsInline />
+  }
+  if (attachment.mime.startsWith('audio/')) {
+    return <audio className="admin-support-attachment-audio" src={attachment.url} controls />
+  }
+  return (
+    <a className="admin-support-attachment-file" href={attachment.url} target="_blank" rel="noreferrer">
+      {attachment.name}
+    </a>
+  )
 }
 
 export default function AdminScreen() {
@@ -37,6 +62,28 @@ export default function AdminScreen() {
   const [grantDays, setGrantDays] = useState('30')
   const [grantTier, setGrantTier] = useState<'base' | 'pro'>('base')
   const [grantResult, setGrantResult] = useState('')
+
+  // ---- Репорты заказов ----
+  const [reports, setReports] = useState<OrderReportModeration[]>([])
+  const [reportAction, setReportAction] = useState('')
+
+  const loadReports = async () => {
+    const list = await fetchOrderReports()
+    setReports(list)
+  }
+
+  useEffect(() => {
+    void loadReports()
+    const id = window.setInterval(() => void loadReports(), 20000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  const decideReport = async (id: string, action: 'approve' | 'reject') => {
+    setReportAction(action === 'approve' ? 'Одобряем репорт…' : 'Отклоняем репорт…')
+    const res = await resolveOrderReport(id, action)
+    setReportAction(res.ok ? 'Готово' : 'Не удалось обновить репорт')
+    await loadReports()
+  }
 
   // ---- Чат поддержки ----
   const [convos, setConvos] = useState<SupportConversation[]>([])
@@ -161,20 +208,32 @@ export default function AdminScreen() {
     }
   }
 
+  const restartOnboarding = async () => {
+    if (!window.confirm('Пройти стартовый экран (онбординг) заново? Данные не удаляются — просто снова откроется приветственный экран.')) {
+      return
+    }
+    await resetOnboarding()
+    useStore.setState({ onboarded: false, tutorialSeen: false })
+  }
+
   return (
     <div className="screen admin-screen">
-      <div className="admin-head glow-bg">
-        <div>
-          <p className="kicker">KANT ADMIN · ПАНЕЛЬ ВЛАДЕЛЬЦА</p>
-          <h1 className="display-title">
-            Админка<em>{data?.botUsername ? `@${data.botUsername}` : 'KantHUB'}</em>
-          </h1>
-        </div>
-        <button className="btn-ghost admin-refresh" onClick={load} disabled={loading}>
-          <IconRefresh width={15} height={15} />
-          {loading ? 'Обновляем…' : 'Обновить'}
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Scout Admin · панель владельца"
+        title="Админка"
+        subtitle={data?.botUsername ? `@${data.botUsername}` : APP_BRAND}
+        actions={
+          <Button
+            variant="ghost"
+            size="sm"
+            iconLeft={<IconRefresh width={14} height={14} />}
+            onClick={load}
+            disabled={loading}
+          >
+            {loading ? 'Обновляем…' : 'Обновить'}
+          </Button>
+        }
+      />
 
       {error && <div className="admin-error">{error}</div>}
 
@@ -262,6 +321,10 @@ export default function AdminScreen() {
             <IconTrash width={15} height={15} />
             Удалить пользователя из бота
           </button>
+          <button className="btn-ghost admin-onboard-btn" onClick={restartOnboarding}>
+            <IconSparkle width={15} height={15} />
+            Пройти онбординг заново
+          </button>
           {grantResult && <p className="admin-result">{grantResult}</p>}
         </section>
 
@@ -277,6 +340,43 @@ export default function AdminScreen() {
             {!data?.orders.bySource.length && <p className="admin-muted">Лента ещё не загружена.</p>}
           </div>
           <p className="admin-muted">Последний парс: {timeAgo(data?.orders.lastSyncAt ?? 0)}</p>
+        </section>
+
+        <section className="admin-card admin-card-wide">
+          <h3>Репорты заказов</h3>
+          {reports.filter((report) => report.status === 'pending').length === 0 ? (
+            <p className="admin-muted">Новых репортов нет.</p>
+          ) : (
+            <div className="admin-reports">
+              {reports
+                .filter((report) => report.status === 'pending')
+                .map((report) => (
+                  <div key={report.id} className="admin-report-row">
+                    <div className="admin-report-main">
+                      <b>{report.orderTitle || report.orderId}</b>
+                      <span>
+                        {report.sourceId || 'источник не указан'} · {timeAgo(report.createdAt)} ·{' '}
+                        {report.reporterUsername ? `@${report.reporterUsername}` : report.reporterTelegramId}
+                      </span>
+                      {report.url && (
+                        <a href={report.url} target="_blank" rel="noreferrer">
+                          Открыть заказ
+                        </a>
+                      )}
+                    </div>
+                    <div className="admin-report-actions">
+                      <button className="btn-primary" onClick={() => void decideReport(report.id, 'approve')}>
+                        Одобрить
+                      </button>
+                      <button className="btn-ghost" onClick={() => void decideReport(report.id, 'reject')}>
+                        Отклонить
+                      </button>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+          {reportAction && <p className="admin-result">{reportAction}</p>}
         </section>
 
         <section className="admin-card admin-card-wide">
@@ -317,7 +417,14 @@ export default function AdminScreen() {
                     <div className="admin-support-body" ref={chatBodyRef}>
                       {active.messages.map((m) => (
                         <div key={m.id} className={`admin-support-msg ${m.from}`}>
-                          {m.text}
+                          {m.text && <span>{m.text}</span>}
+                          {!!m.attachments?.length && (
+                            <div className="admin-support-attachments">
+                              {m.attachments.map((attachment) => (
+                                <AdminAttachment key={attachment.id} attachment={attachment} />
+                              ))}
+                            </div>
+                          )}
                           <span className="admin-support-msg-time">{timeAgo(m.at)}</span>
                         </div>
                       ))}

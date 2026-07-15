@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { haptic } from '@/lib/telegram'
+import ElasticSlider from '@/components/ElasticSlider'
 
 type TypeId = 'reels' | 'youtube' | 'wedding' | 'motion' | 'gaming'
 type Market = 'cis' | 'intl'
@@ -66,16 +67,19 @@ export default function PriceCalculator() {
   }, [type, minutes, complexity, urgency, market, mk.step])
 
   return (
-    <div className="calc">
-      <p className="settings-note">Прикинь честную вилку цены за проект — чтобы не продешевить и не отпугнуть заказчика.</p>
+    <div className="sc-calc">
+      <p className="sc-calc__hint">
+        Прикинь честную вилку цены за проект — чтобы не продешевить и не отпугнуть заказчика.
+      </p>
 
-      <div className="calc-field">
-        <span className="calc-label">Рынок</span>
-        <div className="calc-chips">
+      <div className="sc-calc-row">
+        <span className="sc-calc-row__label">Рынок</span>
+        <div className="sc-calc-row__chips">
           {MARKETS.map((m) => (
             <button
               key={m.id}
-              className={`calc-chip ${market === m.id ? 'on' : ''}`}
+              type="button"
+              className={`sc-calc-chip ${market === m.id ? 'is-on' : ''}`}
               onClick={() => { haptic('select'); setMarket(m.id) }}
             >
               {m.label}
@@ -84,13 +88,14 @@ export default function PriceCalculator() {
         </div>
       </div>
 
-      <div className="calc-field">
-        <span className="calc-label">Тип проекта</span>
-        <div className="calc-chips">
+      <div className="sc-calc-row">
+        <span className="sc-calc-row__label">Тип проекта</span>
+        <div className="sc-calc-row__chips">
           {TYPES.map((t) => (
             <button
               key={t.id}
-              className={`calc-chip ${type === t.id ? 'on' : ''}`}
+              type="button"
+              className={`sc-calc-chip ${type === t.id ? 'is-on' : ''}`}
               onClick={() => { haptic('select'); setType(t.id) }}
             >
               {t.label}
@@ -99,56 +104,66 @@ export default function PriceCalculator() {
         </div>
       </div>
 
-      <div className="calc-field">
-        <span className="calc-label">Хронометраж готового видео: <b className="calc-mins">{fmtDuration(minutes)}</b></span>
-        <input
-          className="calc-range"
-          type="range"
-          min={1}
-          max={120}
-          value={minutes}
-          onChange={(e) => setMinutes(Number(e.target.value))}
-        />
+      <div className="sc-calc-row">
+        <span className="sc-calc-row__label">
+          Хронометраж готового видео: <b className="sc-calc-row__value">{fmtDuration(minutes)}</b>
+        </span>
+        <div className="sc-calc-slider">
+          <ElasticSlider
+            startingValue={1}
+            maxValue={120}
+            value={minutes}
+            isStepped
+            stepSize={1}
+            leftIcon={<span className="sc-calc-slider__bound">1 мин</span>}
+            rightIcon={<span className="sc-calc-slider__bound">120 мин</span>}
+            formatValue={fmtDuration}
+            ariaLabel="Длительность готового видео"
+            onChange={(next) => setMinutes(Math.round(next))}
+          />
+        </div>
       </div>
 
-      <div className="calc-field">
-        <span className="calc-label">Сложность</span>
-        <div className="calc-chips">
+      <div className="sc-calc-row">
+        <span className="sc-calc-row__label">Сложность</span>
+        <div className="sc-calc-row__chips">
           {COMPLEXITY.map((c) => (
             <button
               key={c.id}
-              className={`calc-chip ${complexity === c.id ? 'on' : ''}`}
+              type="button"
+              className={`sc-calc-chip ${complexity === c.id ? 'is-on' : ''}`}
               onClick={() => { haptic('select'); setComplexity(c.id) }}
             >
               {c.label}
             </button>
           ))}
         </div>
-        <p className="calc-chip-desc">{COMPLEXITY.find((c) => c.id === complexity)?.desc}</p>
+        <p className="sc-calc-row__desc">{COMPLEXITY.find((c) => c.id === complexity)?.desc}</p>
       </div>
 
-      <div className="calc-field">
-        <span className="calc-label">Срочность</span>
-        <div className="calc-chips">
+      <div className="sc-calc-row">
+        <span className="sc-calc-row__label">Срочность</span>
+        <div className="sc-calc-row__chips">
           {URGENCY.map((x) => (
             <button
               key={x.id}
-              className={`calc-chip ${urgency === x.id ? 'on' : ''}`}
+              type="button"
+              className={`sc-calc-chip ${urgency === x.id ? 'is-on' : ''}`}
               onClick={() => { haptic('select'); setUrgency(x.id) }}
             >
               {x.label}
             </button>
           ))}
         </div>
-        <p className="calc-chip-desc">{URGENCY.find((x) => x.id === urgency)?.desc}</p>
+        <p className="sc-calc-row__desc">{URGENCY.find((x) => x.id === urgency)?.desc}</p>
       </div>
 
-      <div className="calc-result">
-        <span className="calc-result-label">Рекомендованная вилка</span>
-        <div className="calc-result-value">
+      <div className="sc-calc-result">
+        <span className="sc-calc-result__label">Рекомендованная вилка</span>
+        <div className="sc-calc-price">
           {money(result.low)} – {money(result.high)}
         </div>
-        <span className="calc-result-hint">
+        <span className="sc-calc-result__hint">
           Ориентир ~{money(result.mid)} по типичным ставкам {mk.id === 'cis' ? 'на рынке СНГ' : 'на зарубежном рынке'}.
           Точная цена зависит от исходников, числа правок и срочности.
         </span>

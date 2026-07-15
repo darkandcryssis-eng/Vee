@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, Fragment } from 'react'
-import { neuroChat, fetchMe, fetchNeuroUsage, neuroSpeak, type NeuroMessage, type SubscriptionState, type NeuroUsage } from '@/lib/api'
+import { neuroChat, fetchMe, fetchNeuroUsage, type NeuroMessage, type SubscriptionState, type NeuroUsage } from '@/lib/api'
 import { useStore, type NeuroMsg, type NeuroChat } from '@/store/useStore'
 import { type Order, exchangeById } from '@/data/catalog'
 import {
   IconSparkle,
+  IconArrowUp,
   IconBolt,
   IconShield,
   IconFx,
@@ -20,16 +21,19 @@ import {
   IconSearch,
   IconChevron,
   IconMic,
-  IconVolume,
-  IconVolumeOff,
   IconCopy,
   IconLike,
   IconDislike,
   IconRefresh,
   IconCornerArrow,
+  IconX,
 } from '@/components/icons'
+import Portal from '@/components/Portal'
 import { haptic } from '@/lib/telegram'
+import useDialogFocus from '@/hooks/useDialogFocus'
 import { openExternal, handleExternalClick } from '@/lib/openExternal'
+import { formatOrderBudget } from '@/lib/money'
+import { Button, IconButton, SegmentedControl } from '@/components/ui'
 
 type Mode = 'client' | 'chat'
 
@@ -50,24 +54,22 @@ function NeuroOrderCard({ order }: { order: Order }) {
   const ex = exchangeById(order.exchangeId)
   return (
     <a
-      className="neuro-order-card"
+      className="sc-neuro-ocard"
       href={order.url}
       onClick={handleExternalClick(order.url)}
       target="_blank"
       rel="noreferrer"
-      style={{ ['--exc' as string]: ex.color }}
+      style={{ ['--src' as string]: ex.color }}
     >
-      <div className="noc-main">
-        <span className="noc-src">
-          <span className="noc-dot" />
+      <div className="sc-neuro-ocard__main">
+        <span className="sc-neuro-ocard__src">
+          <span className="sc-neuro-ocard__dot" />
           {ex.name}
         </span>
-        <p className="noc-title">{order.title}</p>
-        <span className="noc-budget">
-          {order.budget > 0 ? `${order.budget.toLocaleString('ru')} ₽` : 'по договорённости'}
-        </span>
+        <p className="sc-neuro-ocard__title">{order.title}</p>
+        <span className="sc-neuro-ocard__budget">{formatOrderBudget(order)}</span>
       </div>
-      <IconChevron className="noc-arrow" width={16} height={16} />
+      <IconChevron className="sc-neuro-ocard__arrow" width={16} height={16} />
     </a>
   )
 }
@@ -76,7 +78,7 @@ function NeuroOrderCard({ order }: { order: Order }) {
 function Mascot() {
   const [err, setErr] = useState(false)
   if (err) return <IconCatLogo width={44} height={44} />
-  return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="KantHUB" onError={() => setErr(true)} />
+  return <img className="neuro-mascot-img" src="/assets/neuro-cat.png" alt="Scout" onError={() => setErr(true)} />
 }
 
 /** Минималистичное кольцо остатка дневного лимита сообщений Нейро (по текущему режиму). */
@@ -95,12 +97,12 @@ function UsageRing({ usage, mode }: { usage: NeuroUsage; mode: Mode }) {
   const label = mode === 'chat' ? 'сообщений' : 'диалогов'
   const tip = noLimit ? 'Без лимита запросов' : `Осталось ${remaining} из ${limit} ${label} сегодня`
   return (
-    <div className={`neuro-usage ${low ? 'low' : ''}`}>
+    <div className={`sc-neuro-usage ${low ? 'is-low' : ''}`} title={tip}>
       <svg width="28" height="28" viewBox="0 0 28 28">
-        <circle className="neuro-usage-track" cx="14" cy="14" r={r} />
+        <circle className="sc-neuro-usage__track" cx="14" cy="14" r={r} />
         {!noLimit && (
           <circle
-            className="neuro-usage-arc"
+            className="sc-neuro-usage__arc"
             cx="14"
             cy="14"
             r={r}
@@ -110,8 +112,7 @@ function UsageRing({ usage, mode }: { usage: NeuroUsage; mode: Mode }) {
           />
         )}
       </svg>
-      <span className="neuro-usage-label">{noLimit ? '∞' : remaining}</span>
-      <span className="neuro-usage-tip" role="tooltip">{tip}</span>
+      <span className="sc-neuro-usage__label">{noLimit ? '∞' : remaining}</span>
     </div>
   )
 }
@@ -126,23 +127,6 @@ function stripMarkdown(text: string): string {
     .replace(/^#{1,6}\s+/gm, '')
     .replace(/^\s*[-*]\s+/gm, '• ')
     .trim()
-}
-
-/** Выбирает самый «живой» русский голос из доступных в системе (нейронные/онлайн лучше «desktop»). */
-function pickRussianVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  const ru = voices.filter((v) => /ru[-_]?ru/i.test(v.lang) || /russian|русск/i.test(v.name))
-  if (!ru.length) return null
-  const score = (v: SpeechSynthesisVoice): number => {
-    const n = v.name.toLowerCase()
-    let s = 0
-    if (/natural|neural|online/.test(n)) s += 120 // нейронные голоса звучат естественно
-    if (/google|yandex|alena|алёна|алиса/.test(n)) s += 70
-    if (/milena|pavel|irina|tatyana|maxim|dmitry|svetlana/.test(n)) s += 30
-    if (/desktop|espeak|compact|robot/.test(n)) s -= 60 // старые роботизированные
-    if (v.localService === false) s += 25 // онлайн-голоса обычно качественнее
-    return s
-  }
-  return ru.slice().sort((a, b) => score(b) - score(a))[0]
 }
 
 const URL_RE = /(https?:\/\/[^\s]+)/g
@@ -201,16 +185,16 @@ interface Suggest {
 
 /** 10 типов заказчиков для тренажёра переговоров (Нейро-заказчик). */
 const CLIENT_TYPES: Suggest[] = [
-  { title: 'Обычный заказчик', hint: 'спокойный диалог, разогрев', prompt: 'Веди себя как обычный спокойный заказчик видеомонтажа. Начни диалог.', hidden: true, Icon: IconSparkle },
-  { title: 'Жёсткий торг', hint: 'будет сбивать цену', prompt: 'Веди себя как заказчик, который жёстко торгуется и говорит, что другие делают дешевле. Начни диалог.', hidden: true, Icon: IconBolt },
-  { title: 'Размытое ТЗ', hint: 'сам не знает, что хочет', prompt: 'Веди себя как заказчик с очень размытым ТЗ; детали раскрывай только если их прямо спрашивают. Начни диалог.', hidden: true, Icon: IconFx },
-  { title: 'Срочный заказ', hint: 'горящие сроки, давит', prompt: 'Веди себя как заказчик, которому монтаж нужен очень срочно, «на вчера», и он нервничает по срокам. Начни диалог.', hidden: true, Icon: IconClock },
-  { title: 'Перфекционист', hint: 'много правок и придирок', prompt: 'Веди себя как придирчивый заказчик-перфекционист, который требует много правок и цепляется к деталям. Начни диалог.', hidden: true, Icon: IconStar },
-  { title: 'Новичок-блогер', hint: 'малый бюджет, не знает терминов', prompt: 'Веди себя как начинающий блогер с маленьким бюджетом, который не знает монтажных терминов. Начни диалог.', hidden: true, Icon: IconFire },
-  { title: 'Крупный бренд', hint: 'формальный, бриф и договор', prompt: 'Веди себя как представитель крупного бренда: формальный тон, говоришь про бриф, сроки, договор и оплату по этапам. Начни диалог.', hidden: true, Icon: IconUsers },
-  { title: 'Подозрительный (скам-риск)', hint: 'странная схема оплаты', prompt: 'Веди себя как подозрительный заказчик с сомнительной схемой (просит сделать тест бесплатно или предлагает странную предоплату). Не признавайся прямо, что это скам. Начни диалог.', hidden: true, Icon: IconShield },
-  { title: 'Постоянный клиент', hint: 'хочет скидку за объём', prompt: 'Веди себя как постоянный клиент, который хочет скидку за объём и долгое сотрудничество. Начни диалог.', hidden: true, Icon: IconGrid },
-  { title: 'Молчун', hint: 'отвечает односложно', prompt: 'Веди себя как немногословный заказчик: отвечай коротко и односложно, детали приходится вытягивать вопросами. Начни диалог.', hidden: true, Icon: IconSearch },
+  { title: 'Обычный заказчик', hint: 'спокойный диалог, разогрев', prompt: 'Играй обычного адекватного заказчика: спокойный, вежливый, но своё не отдаёшь даром — уточняешь, сравниваешь, решаешь без спешки. У тебя небольшой блог, нужно смонтировать ролик. Начни диалог короткой живой фразой.', hidden: true, Icon: IconSparkle },
+  { title: 'Жёсткий торг', hint: 'будет сбивать цену', prompt: 'Играй заказчика, который жёстко продавливает цену: на любую сумму — «дорого», «другие за половину делают», «ну давай хотя бы minus 30%». Давишь, но если монтажёр уверенно и по делу обосновывает цену — нехотя уважаешь и можешь согласиться. Если мнётся — дожимаешь в пол. Начни диалог.', hidden: true, Icon: IconBolt },
+  { title: 'Размытое ТЗ', hint: 'сам не знает, что хочет', prompt: 'Играй заказчика, который сам толком не знает, чего хочет: «ну надо чтобы было красиво и цепляло», «как у блогеров». Конкретику (хронометраж, формат, исходники, референсы) выдавай по чуть-чуть и только под прямыми вопросами, иногда отвечай «да я хз, ты же спец». Начни диалог.', hidden: true, Icon: IconFx },
+  { title: 'Срочный заказ', hint: 'горящие сроки, давит', prompt: 'Играй нервного заказчика, которому нужно «на вчера»: горят сроки, ты подгоняешь, психуешь, спрашиваешь «успеешь до завтра?», раздражаешься на долгие уточнения. За срочность нехотя готов доплатить, если монтажёр это грамотно поднимет. Начни диалог.', hidden: true, Icon: IconClock },
+  { title: 'Перфекционист', hint: 'много правок и придирок', prompt: 'Играй придирчивого перфекциониста: цепляешься к мелочам, «тут звук не такой», «переход не нравится», намекаешь на бесконечные правки. Проверяешь, зафиксирует ли монтажёр число правок и границы. Если не зафиксировал — дожимаешь бесплатными доработками. Начни диалог.', hidden: true, Icon: IconStar },
+  { title: 'Новичок-блогер', hint: 'малый бюджет, не знает терминов', prompt: 'Играй начинающего блогера: бюджет маленький (пара тысяч), терминов не знаешь, путаешься («это как, обрезать по кусочкам?»), боишься переплатить и что «кинут». Тепло реагируешь, если монтажёр объясняет по-простому и не грузит. Начни диалог.', hidden: true, Icon: IconFire },
+  { title: 'Крупный бренд', hint: 'формальный, бриф и договор', prompt: 'Играй менеджера крупного бренда: тон деловой, но живой. Говоришь про бриф, дедлайны, договор, оплату по этапам, NDA. Бюджет есть, но требуешь профессионализма: портфолио, сроки, ответственность. Размытые ответы монтажёра тебя настораживают. Начни диалог.', hidden: true, Icon: IconUsers },
+  { title: 'Подозрительный (скам-риск)', hint: 'странная схема оплаты', prompt: 'Играй заказчика с сомнительной схемой: просишь сделать «тестовый ролик» бесплатно «чтобы оценить», или предлагаешь странную оплату (после публикации, через непонятный сервис, с предоплатой ОТ монтажёра). Прямо в скаме не признавайся, дави на доверие и «большой проект впереди». Если монтажёр распознаёт риск и ставит условия — юли или сливайся. Начни диалог.', hidden: true, Icon: IconShield },
+  { title: 'Постоянный клиент', hint: 'хочет скидку за объём', prompt: 'Играй возвращающегося клиента: намекаешь, что заказов будет много, поэтому «сделай подешевле по-дружески». Давишь на лояльность и объём, чтобы выбить цену вниз. Уважаешь, если монтажёр держит адекватную ставку и предлагает разумный пакет. Начни диалог.', hidden: true, Icon: IconGrid },
+  { title: 'Молчун', hint: 'отвечает односложно', prompt: 'Играй немногословного заказчика: отвечаешь коротко — «да», «норм», «сколько?», «ок подумаю». Детали приходится вытягивать клещами. Если монтажёр задаёт точные закрытые вопросы — отвечаешь по делу; на воду и монологи — молчишь или «угу». Начни диалог.', hidden: true, Icon: IconSearch },
 ]
 
 const CHAT_SUGGESTS: Suggest[] = [
@@ -223,7 +207,10 @@ const MODE_LABEL: Record<Mode, string> = { client: 'Нейро-заказчик'
 
 export default function NeuroScreen() {
   const profile = useStore((s) => s.profile)
-  const name = profile.name || profile.handle || 'монтажёр'
+  // Greeting uses only the first word/name — long Telegram names (e.g.
+  // "Динар | Video Editor (EN/RU)") blow up the huge hero title on desktop.
+  const fullName = profile.name || profile.handle || 'монтажёр'
+  const name = fullName.split(/[|,/·]|\s{2,}/)[0].trim().split(/\s+/)[0] || 'монтажёр'
   const neuroChats = useStore((s) => s.neuroChats)
   const activeChatId = useStore((s) => s.activeChatId)
   const createNeuroChat = useStore((s) => s.createNeuroChat)
@@ -235,7 +222,6 @@ export default function NeuroScreen() {
   const [sub, setSub] = useState<SubscriptionState | null>(null)
   const [subLoading, setSubLoading] = useState(true)
   const [heroMode, setHeroMode] = useState<Mode>('client')
-  const [stopMode, setStopMode] = useState(false)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -243,6 +229,7 @@ export default function NeuroScreen() {
   const [typing, setTyping] = useState<{ chatId: string; text: string } | null>(null)
   const [usage, setUsage] = useState<NeuroUsage | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
+  const drawerRef = useDialogFocus<HTMLDivElement>(sidebarOpen, () => setSidebarOpen(false))
 
   // Крутим фразы «размышления», пока Нейро думает.
   const [thinkIdx, setThinkIdx] = useState(0)
@@ -254,7 +241,9 @@ export default function NeuroScreen() {
   }, [busy])
 
   // ---- Голосовой ввод (Web Speech API) ----
-  const recognitionRef = useRef<{ stop: () => void } | null>(null)
+  const recognitionRef = useRef<{ stop: () => void; start: () => void } | null>(null)
+  const manualStopRef = useRef(false)
+  const baseInputRef = useRef('')
   const [listening, setListening] = useState(false)
   const speechInputSupported =
     typeof window !== 'undefined' &&
@@ -265,7 +254,9 @@ export default function NeuroScreen() {
     if (!speechInputSupported) return
     haptic('light')
     if (listening) {
+      manualStopRef.current = true
       recognitionRef.current?.stop()
+      setListening(false)
       return
     }
     const W = window as unknown as Record<string, new () => never>
@@ -275,139 +266,50 @@ export default function NeuroScreen() {
       continuous: boolean
       onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void
       onend: () => void
-      onerror: () => void
+      onerror: (e: { error?: string }) => void
       start: () => void
       stop: () => void
     }
     const rec = new SR()
     rec.lang = 'ru-RU'
     rec.interimResults = true
-    rec.continuous = false
+    // Непрерывный режим — не выключается сам после короткой паузы.
+    rec.continuous = true
+    // Сохраняем уже набранный текст, чтобы дописывать распознанное, а не затирать.
+    baseInputRef.current = input ? input.replace(/\s+$/, '') + ' ' : ''
     rec.onresult = (e) => {
       let text = ''
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript
-      setInput(text)
+      setInput((baseInputRef.current + text).trimStart())
     }
-    rec.onend = () => setListening(false)
-    rec.onerror = () => setListening(false)
-    recognitionRef.current = rec
-    rec.start()
-    setListening(true)
-  }
-
-  // ---- Озвучка ответов Нейро-заказчика (Web Speech Synthesis) ----
-  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window
-  const voicesRef = useRef<SpeechSynthesisVoice[]>([])
-  useEffect(() => {
-    if (!ttsSupported) return
-    const load = () => {
-      voicesRef.current = window.speechSynthesis.getVoices()
-    }
-    load()
-    window.speechSynthesis.addEventListener?.('voiceschanged', load)
-    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load)
-  }, [ttsSupported])
-  const [voiceOn, setVoiceOn] = useState(() => {
-    if (typeof window === 'undefined') return false
-    return localStorage.getItem('neuroVoiceOn') === '1'
-  })
-  const toggleVoice = () => {
-    haptic('select')
-    setVoiceOn((v) => {
-      const next = !v
-      try {
-        localStorage.setItem('neuroVoiceOn', next ? '1' : '0')
-      } catch {
-        /* localStorage недоступен */
-      }
-      if (!next) stopSpeaking()
-      return next
-    })
-  }
-  const audioElRef = useRef<HTMLAudioElement | null>(null)
-  const audioCtxRef = useRef<AudioContext | null>(null)
-  const srcNodeRef = useRef<AudioBufferSourceNode | null>(null)
-  const getCtx = (): AudioContext | null => {
-    if (typeof window === 'undefined') return null
-    if (!audioCtxRef.current) {
-      const AC = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (AC) audioCtxRef.current = new AC()
-    }
-    const ctx = audioCtxRef.current
-    if (ctx && ctx.state === 'suspended') void ctx.resume().catch(() => {})
-    return ctx
-  }
-  /** Разблокировка звука: вызывается ВНУТРИ жеста (отправка сообщения). */
-  const primeAudio = () => {
-    if (!voiceOn) return
-    getCtx() // создаём/возобновляем AudioContext в рамках жеста
-  }
-  const stopSpeaking = () => {
-    try {
-      srcNodeRef.current?.stop()
-    } catch {
-      /* уже остановлен */
-    }
-    srcNodeRef.current = null
-    if (audioElRef.current) audioElRef.current.pause()
-    if (ttsSupported) window.speechSynthesis.cancel()
-  }
-  const browserSpeak = (clean: string) => {
-    if (!ttsSupported) return
-    try {
-      window.speechSynthesis.cancel()
-      const u = new SpeechSynthesisUtterance(clean)
-      const voice = pickRussianVoice(voicesRef.current)
-      if (voice) u.voice = voice
-      u.lang = voice?.lang || 'ru-RU'
-      window.speechSynthesis.speak(u)
-    } catch {
-      /* синтез недоступен */
-    }
-  }
-  /** Декодирует data-URL wav и проигрывает через Web Audio (надёжнее автозапуска <audio> в webview). */
-  const playViaWebAudio = async (dataUrl: string): Promise<boolean> => {
-    const ctx = getCtx()
-    if (!ctx) return false
-    try {
-      const b64 = dataUrl.split(',')[1] ?? ''
-      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))
-      const audioBuf = await ctx.decodeAudioData(bytes.buffer)
-      stopSpeaking()
-      const node = ctx.createBufferSource()
-      node.buffer = audioBuf
-      node.connect(ctx.destination)
-      node.start()
-      srcNodeRef.current = node
-      return true
-    } catch {
-      return false
-    }
-  }
-  const speak = async (text: string) => {
-    if (!voiceOn) return
-    getCtx() // на случай вызова по тапу кнопки — возобновим контекст в жесте
-    stopSpeaking()
-    const clean = stripMarkdown(text)
-    const { url, error } = await neuroSpeak(clean).catch(() => ({ url: null, error: 'network' as string | undefined }))
-    if (!voiceOn) return
-    if (error === 'tts_limit') {
-      notify('Лимит озвучки на сегодня исчерпан')
-      return
-    }
-    if (url) {
-      // 1) Web Audio (надёжно). 2) обычный <audio>. 3) браузерный синтез.
-      if (await playViaWebAudio(url)) return
-      try {
-        const a = audioElRef.current ?? (audioElRef.current = new Audio())
-        a.src = url
-        await a.play()
+    rec.onend = () => {
+      // Браузер завершил сессию (тайм-аут тишины) — если не остановили вручную,
+      // тихо перезапускаем, чтобы запись «не отваливалась» сама.
+      if (manualStopRef.current) {
+        setListening(false)
         return
+      }
+      try {
+        rec.start()
       } catch {
-        /* автозапуск заблокирован — упадём на браузерный голос */
+        setListening(false)
       }
     }
-    browserSpeak(clean)
+    rec.onerror = (e) => {
+      // «no-speech»/«aborted» не критичны (перезапуск в onend разрулит); иначе гасим.
+      if (e?.error && e.error !== 'no-speech' && e.error !== 'aborted') {
+        manualStopRef.current = true
+        setListening(false)
+      }
+    }
+    recognitionRef.current = rec
+    manualStopRef.current = false
+    try {
+      rec.start()
+      setListening(true)
+    } catch {
+      setListening(false)
+    }
   }
 
   useEffect(() => {
@@ -421,14 +323,8 @@ export default function NeuroScreen() {
   // Останавливаем запись и озвучку при уходе с экрана.
   useEffect(() => {
     return () => {
+      manualStopRef.current = true
       recognitionRef.current?.stop()
-      try {
-        srcNodeRef.current?.stop()
-      } catch {
-        /* уже остановлен */
-      }
-      if (audioElRef.current) audioElRef.current.pause()
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
     }
   }, [])
 
@@ -440,6 +336,12 @@ export default function NeuroScreen() {
   const messages = activeChat?.messages ?? []
   const visible = messages.filter((m) => !m.hidden)
   const started = !!activeChat
+  const analyzeBucket = usage?.clientAnalyze
+  const analyzeLeft = usage?.unlimited
+    ? Infinity
+    : analyzeBucket
+      ? Math.max(0, analyzeBucket.limit - analyzeBucket.used)
+      : 20
 
   const clientChats = useMemo(() => neuroChats.filter((c) => c.mode === 'client'), [neuroChats])
   const chatChats = useMemo(() => neuroChats.filter((c) => c.mode === 'chat'), [neuroChats])
@@ -455,7 +357,7 @@ export default function NeuroScreen() {
   const requestReply = async (chatId: string, sendMode: Mode, baseMsgs: NeuroMsg[]) => {
     setBusy(true)
     const payload: NeuroMessage[] = baseMsgs.map((m) => ({ role: m.role, content: m.content }))
-    const res = await neuroChat(sendMode, payload, sendMode === 'client' && stopMode)
+    const res = await neuroChat(sendMode, payload)
     setBusy(false)
     if (res.usage) setUsage(res.usage)
     if (res.ok && res.reply) {
@@ -464,7 +366,6 @@ export default function NeuroScreen() {
         { role: 'assistant', content: res.reply, orders: res.orders, followups: res.followups },
       ])
       setTyping({ chatId, text: res.reply })
-      if (sendMode === 'client' && !/^\s*стоп\b/i.test(res.reply)) speak(res.reply)
     } else if (res.error === 'limit_reached') {
       setError(
         sendMode === 'chat'
@@ -485,8 +386,6 @@ export default function NeuroScreen() {
     if (!content || busy) return
     haptic('light')
     setError('')
-    // В момент жеста разблокируем автозапуск аудио (для озвучки ответа заказчика).
-    if ((activeChat?.mode ?? heroMode) === 'client') primeAudio()
 
     let chatId = activeChat?.id ?? null
     let baseMsgs: NeuroMsg[] = activeChat?.messages ?? []
@@ -500,6 +399,31 @@ export default function NeuroScreen() {
     setChatMessages(chatId, next)
     setInput('')
     await requestReply(chatId, sendMode, next)
+  }
+
+  // «Разбор»: анализ всего прошедшего диалога — Нейро находит ошибки монтажёра в переговорах.
+  const runAnalysis = async () => {
+    if (busy || !activeChat || activeChat.mode !== 'client') return
+    const hasUser = activeChat.messages.some((m) => m.role === 'user' && !m.hidden)
+    if (!hasUser) {
+      notify('Сначала ответь заказчику — потом разберём диалог')
+      return
+    }
+    haptic('light')
+    setError('')
+    setBusy(true)
+    const payload: NeuroMessage[] = activeChat.messages.map((m) => ({ role: m.role, content: m.content }))
+    const res = await neuroChat('client', payload, false, true)
+    setBusy(false)
+    if (res.usage) setUsage(res.usage)
+    if (res.ok && res.reply) {
+      setChatMessages(activeChat.id, [...activeChat.messages, { role: 'assistant', content: res.reply }])
+      setTyping({ chatId: activeChat.id, text: res.reply })
+    } else if (res.error === 'limit_reached') {
+      setError('Дневной лимит разбора диалогов исчерпан (20 раз). Лимит обновится завтра.')
+    } else {
+      setError('Не удалось сделать разбор. Попробуй ещё раз.')
+    }
   }
 
   // Перегенерировать последний ответ Нейро (повторный запрос по тому же контексту).
@@ -566,26 +490,31 @@ export default function NeuroScreen() {
   }
 
   const renderFolder = (m: Mode, chats: NeuroChat[], Icon: typeof IconSparkle) => (
-    <div className="neuro-folder">
-      <div className="neuro-folder-head">
+    <div className="sc-neuro-folder">
+      <div className="sc-neuro-folder__head">
         <Icon width={14} height={14} />
         <span>{MODE_LABEL[m]}</span>
-        <button className="neuro-folder-add" onClick={() => newChat(m)} title="Новый чат" aria-label="Новый чат">
+        <button
+          className="sc-neuro-folder__add"
+          onClick={() => newChat(m)}
+          aria-label="Новый чат"
+          data-tooltip="Новый чат"
+        >
           <IconPlus width={14} height={14} />
         </button>
       </div>
-      <div className="neuro-folder-list">
+      <div className="sc-neuro-folder__list">
         {chats.length === 0 ? (
-          <p className="neuro-folder-empty">Пусто</p>
+          <p className="sc-neuro-folder__empty">Пусто</p>
         ) : (
           chats.map((c) => (
             <button
               key={c.id}
-              className={`neuro-chat-item ${c.id === activeChatId ? 'active' : ''}`}
+              className={`sc-neuro-thread ${c.id === activeChatId ? 'is-active' : ''}`}
               onClick={() => openChat(c.id)}
             >
-              <span className="neuro-chat-item-title">{c.title}</span>
-              <span className="neuro-chat-item-del" onClick={(e) => removeChat(e, c.id)} title="Удалить">
+              <span className="sc-neuro-thread__title">{c.title}</span>
+                <span className="sc-neuro-thread__del" onClick={(e) => removeChat(e, c.id)} data-tooltip="Удалить">
                 <IconTrash width={13} height={13} />
               </span>
             </button>
@@ -599,14 +528,27 @@ export default function NeuroScreen() {
   const starter = (m: Mode) => {
     const items = m === 'client' ? CLIENT_TYPES : CHAT_SUGGESTS
     return (
-      <div className="neuro-starter">
-        {m === 'client' && <p className="neuro-starter-title">Выбери, какого заказчика сыграет Нейро</p>}
-        <div className={`neuro-suggests ${m === 'client' ? 'grid' : ''}`}>
+      <div className="sc-neuro-starter">
+        {m === 'client' && (
+          <p className="sc-neuro-starter__title">Выбери, какого заказчика сыграет Нейро</p>
+        )}
+        <div className="sc-neuro-prompts">
           {items.map((s) => (
-            <button key={s.title} className="neuro-suggest" onClick={() => void send(s.prompt, s.hidden)} disabled={busy}>
-              <s.Icon width={16} height={16} />
-              <b>{s.title}</b>
-              <span>{s.hint}</span>
+            <button
+              key={s.title}
+              type="button"
+              className="sc-neuro-prompt"
+              onClick={() => void send(s.prompt, s.hidden)}
+              disabled={busy}
+            >
+              <span className="sc-neuro-prompt__icon">
+                <s.Icon width={16} height={16} />
+              </span>
+              <span className="sc-neuro-prompt__body">
+                <b>{s.title}</b>
+                <span>{s.hint}</span>
+              </span>
+              <IconChevron className="sc-neuro-prompt__chevron" width={14} height={14} />
             </button>
           ))}
         </div>
@@ -617,74 +559,123 @@ export default function NeuroScreen() {
   // ---- Гейт доступа: «Нейро» только для PRO/владельца ----
   if (!subLoading && sub && !sub.neuro) {
     return (
-      <div className="screen neuro-screen">
-        <div className="neuro-hero">
-          <div className="neuro-mascot">
-            <Mascot />
+      <div className="screen sc-screen sc-screen--narrow">
+        <div className="sc-pro-upsell">
+          <div className="sc-pro-upsell__icon">
+            <IconSparkle width={26} height={26} />
           </div>
-          <h1 className="neuro-greeting">
-            Нейро в <span className="accent">PRO</span>
+          <h1 className="sc-h1" style={{ fontSize: 'clamp(24px, 5vw, 32px)', marginTop: 8 }}>
+            Нейро в <span style={{ color: 'var(--sc-accent-2)' }}>PRO</span>
           </h1>
-          <p className="neuro-sub">
-            Тренажёр переговоров с ИИ-заказчиком и умный чат-помощник доступны на тарифе <b>KantHUB PRO</b>.
+          <p className="sc-text-lead" style={{ maxWidth: 480, marginTop: 8 }}>
+            Тренажёр переговоров с ИИ-заказчиком и умный чат-помощник. Доступны на тарифе Scout PRO.
           </p>
-          <div className="neuro-pro-card">
-            <div className="neuro-pro-feat"><IconSparkle width={16} height={16} /> Нейро-заказчик: тренировка переговоров и СТОП-режим с разбором</div>
-            <div className="neuro-pro-feat"><IconBolt width={16} height={16} /> Нейро-чат: цены, отклики, поиск заказов прямо в ленте</div>
-          </div>
+          <ul className="sc-pro-upsell__list">
+            <li>
+              <span className="sc-app-icon"><IconSparkle width={16} height={16} /></span>
+              Нейро-заказчик: тренировка переговоров и «Разбор» диалога с ошибками
+            </li>
+            <li>
+              <span className="sc-app-icon"><IconBolt width={16} height={16} /></span>
+              Нейро-чат: цены, отклики, поиск заказов прямо в ленте
+            </li>
+          </ul>
           {sub.proUrl ? (
-            <button className="btn-primary neuro-pro-cta" onClick={() => { haptic('light'); openExternal(sub.proUrl!) }}>
+            <button
+              className="sc-btn sc-btn--primary sc-btn--lg"
+              onClick={() => { haptic('light'); openExternal(sub.proUrl!) }}
+            >
               <IconStar width={16} height={16} />
-              Перейти на PRO
+              <span>Перейти на PRO</span>
             </button>
           ) : (
-            <p className="neuro-sub">Тариф PRO скоро появится — следи за обновлениями.</p>
+            <p className="sc-text-mute">Тариф PRO скоро появится — следи за обновлениями.</p>
           )}
         </div>
       </div>
     )
   }
 
+  const sidebarBody = (
+    <>
+      <Button
+        variant="primary"
+        size="sm"
+        iconLeft={<IconPlus width={15} height={15} />}
+        onClick={() => newChat(mode)}
+      >
+        Новый чат
+      </Button>
+      <div className="sc-neuro-sidebar__folders">
+        {renderFolder('client', clientChats, IconSparkle)}
+        {renderFolder('chat', chatChats, IconBolt)}
+      </div>
+    </>
+  )
+
   return (
-    <div className="screen neuro-screen">
-      <div className={`neuro-layout ${sidebarOpen ? 'open' : ''}`}>
-        <aside className="neuro-sidebar">
-          <div className="neuro-sidebar-title">
+    <div className="screen sc-neuro">
+      <div className="sc-neuro-layout">
+        <aside className="sc-neuro-sidebar sc-neuro-sidebar--desktop">
+          <div className="sc-neuro-sidebar__title">
             <IconCatLogo width={20} height={20} />
             История
           </div>
-          <button className="neuro-newchat" onClick={() => newChat(mode)}>
-            <IconPlus width={16} height={16} />
-            Новый чат
-          </button>
-          <div className="neuro-folders">
-            {renderFolder('client', clientChats, IconSparkle)}
-            {renderFolder('chat', chatChats, IconBolt)}
-          </div>
+          {sidebarBody}
         </aside>
-        <div className="neuro-scrim" onClick={() => setSidebarOpen(false)} />
 
-        <div className="neuro-main">
+        {/* Mobile: drawer в портале — fixed позиционируется от viewport,
+            а не от transformed-обёртки экрана (framer-motion). */}
+        {sidebarOpen && (
+          <Portal>
+            <div
+              ref={drawerRef}
+              className="sc-neuro-drawer"
+              role="dialog"
+              aria-modal="true"
+              aria-label="История чатов"
+              tabIndex={-1}
+              onClick={() => setSidebarOpen(false)}
+            >
+              <aside className="sc-neuro-drawer__panel" onClick={(event) => event.stopPropagation()}>
+                <header className="sc-neuro-drawer__head">
+                  <span className="sc-neuro-sidebar__title">
+                    <IconCatLogo width={20} height={20} />
+                    История
+                  </span>
+                  <IconButton size="sm" label="Закрыть историю" onClick={() => setSidebarOpen(false)}>
+                    <IconX width={16} height={16} />
+                  </IconButton>
+                </header>
+                <div className="sc-neuro-drawer__body">{sidebarBody}</div>
+              </aside>
+            </div>
+          </Portal>
+        )}
+
+        <div className="sc-neuro-main">
           {started ? (
-            <div className="neuro-chat" ref={scrollRef}>
-              <div className="neuro-chat-top">
-                <button className="neuro-menu-btn" onClick={() => setSidebarOpen(true)} aria-label="История">
+            <>
+              <div className="sc-neuro-chat__top">
+                <IconButton size="sm" label="История" onClick={() => setSidebarOpen(true)}>
                   <IconMenu width={16} height={16} />
-                </button>
-                <span className={`neuro-chat-badge ${mode}`}>{MODE_LABEL[mode]}</span>
+                </IconButton>
+                <span className="sc-neuro-chat__badge">{MODE_LABEL[mode]}</span>
               </div>
-
+            <div className="sc-neuro-chat" ref={scrollRef}>
               {visible.length === 0 && !busy ? (
                 starter(mode)
               ) : (
                 visible.map((m, i) => {
-                  const isCoach = m.role === 'assistant' && /^\s*стоп\b/i.test(m.content)
+                  const isCoach = m.role === 'assistant' && /^\s*(стоп|разбор)\b/i.test(m.content)
                   const isLastAssistant = m.role === 'assistant' && i === visible.length - 1
                   const animate =
                     isLastAssistant && typing && typing.chatId === activeChat?.id && typing.text === m.content
                   return (
                     <Fragment key={i}>
-                      <div className={`neuro-msg ${m.role} ${isCoach ? 'coach' : ''}`}>
+                      <div
+                        className={`sc-neuro-msg ${m.role === 'user' ? 'is-user' : 'is-ai'} ${isCoach ? 'is-coach' : ''}`}
+                      >
                         {m.role === 'assistant' ? (
                           animate ? (
                             <TypingText text={m.content} onProgress={scrollToBottom} onDone={() => setTyping(null)} />
@@ -695,39 +686,37 @@ export default function NeuroScreen() {
                           m.content
                         )}
                       </div>
-                      {m.role === 'assistant' && mode === 'client' && !isCoach && (
-                        <button
-                          className="neuro-replay"
-                          onClick={() => void speak(m.content)}
-                          title="Озвучить голосом"
-                        >
-                          <IconVolume width={13} height={13} />
-                          Озвучить
-                        </button>
-                      )}
                       {m.role === 'assistant' && mode === 'chat' && !animate && (
-                        <div className="neuro-actions">
-                          <button className="neuro-act" title="Копировать" onClick={() => void copyReply(m.content)}>
+                        <div className="sc-neuro-acts">
+                          <button
+                            className="sc-neuro-act"
+                            aria-label="Копировать"
+                            data-tooltip="Копировать"
+                            onClick={() => void copyReply(m.content)}
+                          >
                             <IconCopy width={15} height={15} />
                           </button>
                           <button
-                            className={`neuro-act ${m.feedback === 'up' ? 'on up' : ''}`}
-                            title="Хороший ответ"
+                            className={`sc-neuro-act ${m.feedback === 'up' ? 'is-on is-up' : ''}`}
+                            aria-label="Хороший ответ"
+                            data-tooltip="Хороший ответ"
                             onClick={() => rateReply(i, 'up')}
                           >
                             <IconLike width={15} height={15} />
                           </button>
                           <button
-                            className={`neuro-act ${m.feedback === 'down' ? 'on down' : ''}`}
-                            title="Плохой ответ"
+                            className={`sc-neuro-act ${m.feedback === 'down' ? 'is-on is-down' : ''}`}
+                            aria-label="Плохой ответ"
+                            data-tooltip="Плохой ответ"
                             onClick={() => rateReply(i, 'down')}
                           >
                             <IconDislike width={15} height={15} />
                           </button>
                           {isLastAssistant && (
                             <button
-                              className="neuro-act"
-                              title="Сгенерировать заново"
+                            className="sc-neuro-act"
+                            aria-label="Сгенерировать заново"
+                            data-tooltip="Сгенерировать заново"
                               onClick={() => void regenerate()}
                               disabled={busy}
                             >
@@ -737,7 +726,7 @@ export default function NeuroScreen() {
                         </div>
                       )}
                       {m.role === 'assistant' && m.orders && m.orders.length > 0 && !animate && (
-                        <div className="neuro-orders">
+                        <div className="sc-neuro-orders">
                           {m.orders.map((o) => (
                             <NeuroOrderCard key={o.id} order={o} />
                           ))}
@@ -749,11 +738,11 @@ export default function NeuroScreen() {
                         !animate &&
                         m.followups &&
                         m.followups.length > 0 && (
-                          <div className="neuro-followups">
+                          <div className="sc-neuro-followups">
                             {m.followups.map((f, fi) => (
                               <button
                                 key={fi}
-                                className="neuro-followup"
+                                className="sc-neuro-followup"
                                 onClick={() => void send(f)}
                                 disabled={busy}
                               >
@@ -768,93 +757,87 @@ export default function NeuroScreen() {
                 })
               )}
               {busy && (
-                <div className="neuro-thinking">
-                  <span className="neuro-thinking-cat">
+                <div className="sc-neuro-thinking">
+                  <span className="sc-neuro-thinking__cat">
                     <IconCatLogo width={26} height={26} />
                   </span>
-                  <span className="neuro-thinking-text">{THINKING_PHRASES[thinkIdx]}</span>
-                  <span className="neuro-thinking-dots">
+                  <span className="sc-neuro-thinking__text">{THINKING_PHRASES[thinkIdx]}</span>
+                  <span className="sc-neuro-thinking__dots">
                     <span />
                     <span />
                     <span />
                   </span>
                 </div>
               )}
-              {error && <div className="neuro-error">{error}</div>}
+              {error && <div className="sc-neuro-error">{error}</div>}
             </div>
+            </>
           ) : (
-            <div className="neuro-hero">
-              <button className="neuro-menu-btn floating" onClick={() => setSidebarOpen(true)} aria-label="История">
-                <IconMenu width={16} height={16} />
-              </button>
-              <div className="neuro-mascot">
+            <div className="sc-neuro-hero">
+              <div className="sc-neuro-hero__top">
+                <IconButton size="sm" label="История" onClick={() => setSidebarOpen(true)}>
+                  <IconMenu width={16} height={16} />
+                </IconButton>
+              </div>
+              <div className="sc-neuro-mascot">
                 <Mascot />
               </div>
-              <h1 className="neuro-greeting">
-                Дарова, <span className={heroMode === 'chat' ? 'plain' : 'accent'}>{name}</span>!
+              <h1 className="sc-neuro-hero__title">
+                Дарова, <span className="sc-neuro-hero__name">{name}</span>!
               </h1>
-              <p className="neuro-sub">
+              <p className="sc-neuro-hero__sub">
                 {heroMode === 'client'
                   ? 'Тренируй переговоры — Нейро играет заказчика. Выбери тип ниже или просто напиши.'
                   : 'Помощник монтажёра: цены, отклики, общение с клиентом, поиск заказов в ленте.'}
               </p>
+              <SegmentedControl
+                value={heroMode}
+                onChange={setHeroMode}
+                ariaLabel="Режим Нейро"
+                className="sc-neuro-hero__switch"
+                options={[
+                  { value: 'client', label: 'Нейро-заказчик' },
+                  { value: 'chat', label: 'Нейро-чат' },
+                ]}
+              />
               {heroMode === 'client' && (
-                <p className={`neuro-stop-hint ${stopMode ? 'on' : ''}`}>
-                  {stopMode
-                    ? '🔴 СТОП-режим включён: Нейро остановит тебя на слабом ответе и разберёт ошибку.'
-                    : 'Включи «СТОП» в строке ввода — Нейро будет прерывать слабые ответы и подсказывать, как лучше.'}
+                <p className="sc-neuro-hero__hint">
+                  Отвечай заказчику, а когда захочешь — жми «Разбор» в строке ввода: Нейро проанализирует
+                  весь диалог и покажет твои ошибки в переговорах и как отвечать лучше.
                 </p>
               )}
               {starter(heroMode)}
-              {error && <div className="neuro-error">{error}</div>}
+              {error && <div className="sc-neuro-error">{error}</div>}
             </div>
           )}
 
           <form
-            className="neuro-bar"
+            className="sc-neuro-bar"
             onSubmit={(e) => {
               e.preventDefault()
               void send(input)
             }}
           >
-            {!started && (
-              <button
-                type="button"
-                className={`neuro-chip ${heroMode === 'client' ? 'client' : 'chat'}`}
-                onClick={() => { haptic('select'); setHeroMode((v) => (v === 'client' ? 'chat' : 'client')) }}
-                title="Переключить режим"
-              >
-                {heroMode === 'client' ? <IconSparkle width={14} height={14} /> : <IconBolt width={14} height={14} />}
-                {heroMode === 'client' ? 'Заказчик' : 'Чат'}
-              </button>
-            )}
             {mode === 'client' && (
               <button
                 type="button"
-                className={`neuro-stop ${stopMode ? 'on' : ''}`}
+                className="sc-neuro-bar__analyze"
                 onClick={() => {
-                  haptic('select')
-                  setStopMode((v) => !v)
+                  void runAnalysis()
                 }}
-                title="СТОП-режим: Нейро прервёт слабый ответ разбором"
+                disabled={busy}
+                aria-label={
+                  analyzeLeft === Infinity
+                    ? 'Разбор диалога — без лимита'
+                    : `Разбор диалога — осталось ${analyzeLeft} из 20 сегодня`
+                }
               >
                 <IconShield width={14} height={14} />
-                <span className="neuro-stop-label">СТОП</span>
-              </button>
-            )}
-            {mode === 'client' && (
-              <button
-                type="button"
-                className={`neuro-voice ${voiceOn ? 'on' : ''}`}
-                onClick={toggleVoice}
-                title={voiceOn ? 'Озвучка ответов включена' : 'Озвучка ответов выключена'}
-                aria-pressed={voiceOn}
-                aria-label="Озвучка ответов заказчика"
-              >
-                {voiceOn ? <IconVolume width={15} height={15} /> : <IconVolumeOff width={15} height={15} />}
+                <span>Разбор</span>
               </button>
             )}
             <input
+              className="sc-neuro-bar__input"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               placeholder={mode === 'client' ? 'Ответь заказчику…' : 'Опиши, что нужно…'}
@@ -863,20 +846,27 @@ export default function NeuroScreen() {
             {speechInputSupported && (
               <button
                 type="button"
-                className={`neuro-mic ${listening ? 'on' : ''}`}
+                className={`sc-neuro-bar__mic ${listening ? 'is-on' : ''}`}
                 onClick={toggleListening}
-                title={listening ? 'Идёт запись — нажми, чтобы остановить' : 'Голосовой ввод'}
+                data-tooltip={listening ? 'Остановить запись' : 'Голосовой ввод'}
                 aria-label="Голосовой ввод"
               >
                 <IconMic width={16} height={16} />
               </button>
             )}
             {usage && <UsageRing usage={usage} mode={mode} />}
-            <button type="submit" className="neuro-send" disabled={busy || !input.trim()} aria-label="Отправить">
-              <IconBolt width={16} height={16} />
+            <button
+              type="submit"
+              className="sc-neuro-bar__send"
+              disabled={busy || !input.trim()}
+              aria-label="Отправить"
+              data-tooltip="Отправить"
+            >
+              {/* Bolt зарезервирован за «Откликом» — в чате отправка стрелкой */}
+              <IconArrowUp width={16} height={16} />
             </button>
           </form>
-          <p className="neuro-disclaimer">Нейро может ошибаться — проверяй важную информацию.</p>
+          <p className="sc-neuro-disclaimer">Нейро может ошибаться — проверяй важную информацию.</p>
         </div>
       </div>
     </div>

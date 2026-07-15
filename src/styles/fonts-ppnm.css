@@ -45,8 +45,16 @@
   font-display: swap;
 }
 
-/* Переводим весь интерфейс на Neue Montreal (Inter — фолбэк-страховка). */
+/* Брендбук Scout (после редизайна) — единый sans повсюду:
+   • --font:         PP Neue Montreal / SF Pro-like — интерфейс, тексты, кнопки.
+   • --font-display: тот же sans (Playfair/serif выведен из системы на fix-этапе).
+   • --font-mono:    PP Neue Montreal + font-variant-numeric: tabular-nums. */
 :root {
-  --font: 'PP Neue Montreal', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'PP Neue Montreal', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font: 'PP Neue Montreal', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'PP Neue Montreal', 'Inter', 'Segoe UI', sans-serif;
+  --font-mono: 'PP Neue Montreal', -apple-system, sans-serif;
+}
+[class*='mono'], .oh-stat-val, .onb-control-head b, .display-title em, code, pre, kbd,
+.tb-app, .radar-status, .fbar-count, .oc-time, .neuro-usage-label, .arena-lvl {
+  font-variant-numeric: tabular-nums;
 }

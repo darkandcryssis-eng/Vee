@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import type { SubscriptionState, SubPlan } from '@/lib/api'
 import { fetchMe } from '@/lib/api'
+import { APP_BRAND } from '@/lib/brand'
 import { openExternal } from '@/lib/openExternal'
 import { haptic } from '@/lib/telegram'
-import { IconBolt, IconShield, IconFire, IconSparkle, IconCheck, IconUsers, IconChart, IconGrid } from '@/components/icons'
+import { IconBell, IconBolt, IconShield, IconSparkle, IconCheck, IconUsers, IconGrid } from '@/components/icons'
 
 const PLAN_LABELS: Record<string, string> = { month: 'Месяц', '6m': 'Полгода', year: 'Год' }
 
@@ -21,17 +22,16 @@ const DEFAULT_PRO: SubPlan[] = [
 type Feature = { Icon: typeof IconBolt; title: string; text: string }
 
 const BASE_FEATURES: Feature[] = [
-  { Icon: IconBolt, title: 'Все заказы в одном окне', text: 'Живая лента монтажа: 25+ Telegram-каналов, биржи и hh.ru — больше не нужно мониторить вручную.' },
-  { Icon: IconFire, title: 'Откликаешься первым', text: 'Мгновенные уведомления о новых заказах. Кто первый написал — тот и забрал клиента.' },
-  { Icon: IconShield, title: 'Не работаешь за копейки', text: 'Анти-демпинг подсказывает честную цену и метит скам-заказы от сообщества.' },
-  { Icon: IconGrid, title: 'Фильтры под себя', text: 'Ниши, источники, язык и цена «от–до» — видишь только то, что тебе подходит.' },
+  { Icon: IconBolt, title: 'Живая лента', text: 'Заказы из Telegram и бирж в одном живом окне.' },
+  { Icon: IconGrid, title: 'Избранное, Маркет и Новости', text: 'Сохраняй заказы, передавай работу и следи за индустрией.' },
+  { Icon: IconBell, title: 'Уведомления без шума', text: 'Базовые уведомления о свежих заказах.' },
+  { Icon: IconShield, title: 'Репорты и поддержка', text: 'Проверка подозрительных заказов и чат с оператором.' },
 ]
 const PRO_FEATURES: Feature[] = [
-  { Icon: IconCheck, title: 'Всё из базового', text: 'Радар заказов, уведомления, фильтры, Маркет и Арена — включено.' },
-  { Icon: IconSparkle, title: 'Нейро: AI-отклик и разбор', text: 'Цепляющий отклик под конкретный заказ в твоём стиле за секунду + риск-скоринг (скам/демпинг) до старта.' },
-  { Icon: IconBolt, title: 'Тренажёр переговоров', text: 'ИИ играет заказчика, СТОП-режим разбирает твои слабые ответы — с живой озвучкой. Учишься продавать дороже.' },
-  { Icon: IconUsers, title: 'Блогеры — тёплые клиенты', text: 'База растущих YouTube-каналов, которым нужен монтажёр, с контактами для прямых продаж.' },
-  { Icon: IconChart, title: 'Умный Нейро-чат', text: 'Цены, шаблоны, советы и поиск заказов прямо в ленте — помощник всегда под рукой.' },
+  { Icon: IconSparkle, title: 'Scout Match', text: 'Персональный процент совпадения на каждом заказе.' },
+  { Icon: IconCheck, title: 'AI-разбор совпадения', text: 'Короткий совет по рискам и вопросам заказчику.' },
+  { Icon: IconBolt, title: 'Нейро-заказчик и Нейро-чат', text: 'Тренировка переговоров, разбор заказов и помощь с откликом.' },
+  { Icon: IconUsers, title: 'Блогеры и умные уведомления', text: 'База лидов и точные фильтры уведомлений по нишам.' },
 ]
 
 export default function Paywall({
@@ -98,13 +98,13 @@ export default function Paywall({
   return (
     <div className="paywall">
       <div className="paywall-card">
-        <div className="paywall-logo">K</div>
-        <p className="kicker">KANTHUB · ПОДПИСКА</p>
-        <h1 className="paywall-title">Открой радар заказов</h1>
+        <div className="paywall-logo">{APP_BRAND.charAt(0)}</div>
+        <p className="kicker">SCOUT · ПОДПИСКА</p>
+        <h1 className="paywall-title">Выбери доступ {APP_BRAND}</h1>
         <p className="paywall-sub">
           {tier === 'pro'
-            ? 'PRO — это не просто лента, а ИИ-помощник, который пишет отклики, разбирает заказы и приводит тёплых клиентов. Окупается с первого заказа.'
-            : 'Все заказы на монтаж в одном месте + уведомления, чтобы откликаться первым. Один взятый заказ окупает подписку на год.'}
+            ? 'PRO показывает, насколько каждый заказ подходит именно тебе, и подключает AI-инструменты только тогда, когда они нужны.'
+            : 'Basic открывает основные инструменты Scout для ежедневного поиска и работы с заказами.'}
         </p>
 
         <div className="paywall-tier">
@@ -119,7 +119,7 @@ export default function Paywall({
             onClick={() => { haptic('light'); setTier('pro') }}
           >
             <IconSparkle width={13} height={13} />
-            PRO · Нейро
+            PRO · Scout Match
           </button>
         </div>
 
@@ -160,9 +160,9 @@ export default function Paywall({
         <button className="btn-ghost paywall-recheck" onClick={recheck} disabled={checking}>
           {checking ? 'Проверяем…' : 'Я оплатил — обновить доступ'}
         </button>
-        {owner && (
+        {onSkip && (
           <button className="btn-ghost paywall-recheck" onClick={() => { haptic('light'); onSkip?.() }}>
-            Продолжить как владелец
+            {owner ? 'Продолжить как владелец' : 'Вернуться в Scout'}
           </button>
         )}
         {hint && <p className="paywall-hint">{hint}</p>}

@@ -12,6 +12,7 @@
   border-bottom: 1px solid var(--border);
   position: relative;
   z-index: 50;
+  overflow: visible;
 }
 
 .tb-left {
@@ -59,7 +60,7 @@
   min-width: 0;
 }
 .tb-app-name {
-  font-family: 'Playfair Display', var(--font-display);
+  font-family: var(--font-display);
   font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.005em;
@@ -77,6 +78,44 @@
   border-radius: 50%;
   background: var(--accent);
   box-shadow: 0 0 8px var(--accent);
+}
+
+.tb-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 1 440px;
+  min-width: 0;
+}
+
+.tb-bubble-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tb-bubble-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: #151515;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.tb-bubble-name {
+  color: var(--text-0);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.tb-bubble-menu {
+  max-width: 100%;
 }
 
 /* Навигация — пунктирная «строка» Astoria, без капсул. */
@@ -169,63 +208,7 @@
   background: var(--accent);
   box-shadow: 0 0 6px var(--accent);
 }
-.notify-wrap {
-  display: contents;
-}
-.notify-popover {
-  position: absolute;
-  top: 44px;
-  right: 92px;
-  z-index: 80;
-  width: 290px;
-  max-width: calc(100vw - 24px);
-  padding: 14px;
-  border-radius: 10px;
-  background: rgba(5, 5, 7, 0.96);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow-soft);
-}
-@media (max-width: 600px) {
-  .notify-popover {
-    position: fixed;
-    top: calc(var(--header-h) + 8px);
-    left: 12px;
-    right: 12px;
-    width: auto;
-    max-width: none;
-  }
-}
-.notify-row {
-  display: grid;
-  grid-template-columns: 46px 1fr;
-  gap: 10px;
-  align-items: center;
-  width: 100%;
-  margin-top: 10px;
-  padding: 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 0;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-button.notify-row:hover {
-  background: rgba(255, 255, 255, 0.09);
-}
-.notify-row-static {
-  cursor: default;
-}
-.notify-row b {
-  color: var(--accent-2);
-  font-size: 18px;
-}
-.notify-row span {
-  color: var(--text-1);
-  font-size: 12px;
-  line-height: 1.35;
-}
+
 
 .tb-win {
   display: flex;
@@ -283,6 +266,12 @@ button.notify-row:hover {
   .tb-left {
     flex: 1 1 auto;
     min-width: 0;
+  }
+  .tb-center {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    padding-top: 2px;
   }
   .tb-app-name {
     max-width: 150px;

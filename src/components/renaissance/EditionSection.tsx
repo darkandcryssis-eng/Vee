@@ -1,4 +1,4 @@
-import { type ReactNode, type RefObject, useRef } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion'
 
 /** Один «сюрреалистичный» объект, плывущий поверх полотна с собственной глубиной параллакса. */
@@ -6,48 +6,51 @@ export interface FloatingObject {
   /** Эмодзи-ассет (быстрый плейсхолдер) ИЛИ текстовый чип. */
   emoji?: string
   chip?: string
-  /** Вырезанный PNG с альфа-каналом (объект/фигура). Путь от public, напр. '/assets/renaissance/objects/skate.png'. */
+  /** Вырезанный PNG с альфа-каналом (объект/фигура). Путь от public. */
   img?: string
-  /** Ширина PNG-объекта (CSS, напр. 'clamp(80px, 14vw, 200px)'). */
+  /** Ширина PNG-объекта (CSS, напр. 'clamp(80px, 14vw, 200px)') — для НЕзакреплённых объектов. */
   imgWidth?: string
-  /** Декоративный «шар» (дымчато-розовая сфера) или световая вспышка. */
+  /** Декоративный «шар» или световая вспышка. */
   orb?: boolean
   spark?: boolean
-  /** Позиция в процентах от секции. */
-  top: string
-  left: string
+  /** Позиция в процентах от секции (для параллакс-объектов). */
+  top?: string
+  left?: string
   /** Глубина параллакса: 1 — медленно (даль), 3 — быстро (передний план). */
   depth?: number
   /** Базовый поворот, deg. */
   rotate?: number
   /** Доп. CSS-стиль. */
   style?: React.CSSProperties
+  /**
+   * ЗАКРЕПЛЕНИЕ НА ПОЛОТНЕ. Координаты 0..1 в пространстве самой картины
+   * (0,0 — левый верх картины, 1,1 — правый низ). Объект приклеивается к точке
+   * картины и не съезжает при любом ресайзе/кропе (cover) — центрируется на точке.
+   */
+  anchor?: { x: number; y: number }
+  /** Ширина закреплённого объекта как доля от ШИРИНЫ отображаемой картины (0..1). */
+  aw?: number
 }
 
 export interface EditionSectionConfig {
   id: string
-  /** Надзаголовок (роль/категория). */
   eyebrow?: string
-  /** Гигантский serif-заголовок. */
   headline: string
-  /** Заголовок рисуется курсивом (как «Validate…» в reference). */
   script?: boolean
-  /** Italic-подзаголовок. */
   sub?: string
-  /** Поясняющий sans-абзац. */
   lede?: string
-  /** Выравнивание контента. */
   align?: 'left' | 'center'
-  /** Фон-«полотно»: готовая картинка (URL) ИЛИ процедурный градиент. */
   art?: string
-  /** Процедурный CSS-фон, если нет картинки. */
   gradient?: string
-  /** Плавающие объекты. */
+  /** Фокус кропа полотна (0..1) — какая точка картины держится в центре кадра при cover. */
+  focus?: { x: number; y: number }
   objects?: FloatingObject[]
-  /** CTA-кнопки. */
   cta?: { label: string; kind?: 'solid' | 'ghost'; onClick?: () => void }[]
-  /** Произвольный контент внутри секции (напр. форма входа). */
   children?: ReactNode
+  /** Показывать рваный бумажный край сверху секции (переход между полотнами). */
+  tear?: boolean
+  /** Обложка: только полотно, без текста/объектов (стартовый экран под центральную плашку). */
+  cover?: boolean
 }
 
 function Parallax({
@@ -71,13 +74,50 @@ function Parallax({
     target: sectionRef,
     offset: ['start end', 'end start'],
   })
-  // Чем больше depth — тем сильнее смещение по мере прохождения секции.
   const range = reduce ? 0 : depth * 90
   const y = useTransform(scrollYProgress, [0, 1], [range, -range])
   return (
     <motion.div className={className} style={{ ...style, y }}>
       {children}
     </motion.div>
+  )
+}
+
+interface CoverMap {
+  ready: boolean
+  dw: number
+  dh: number
+  ox: number
+  oy: number
+}
+
+/** Рваный бумажный край сверху секции + подсвеченная кромка (переход между полотнами). */
+function TornEdge() {
+  // Детерминированный «рваный» край: мелкие неровные пики по всей ширине.
+  let seed = 91
+  const rnd = () => {
+    seed = (seed * 9301 + 49297) % 233280
+    return seed / 233280
+  }
+  const N = 46
+  const pts: { x: number; y: number }[] = []
+  for (let i = 0; i <= N; i++) {
+    pts.push({ x: (i / N) * 1200, y: 16 + rnd() * 26 })
+  }
+  const jag = pts.map((p) => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ')
+  const fillPath = `M0,0 L1200,0 L1200,${pts[N].y.toFixed(1)} ${pts
+    .slice()
+    .reverse()
+    .map((p) => `L${p.x.toFixed(1)},${p.y.toFixed(1)}`)
+    .join(' ')} Z`
+  const edgePath = `M0,${pts[0].y.toFixed(1)} ${jag}`
+  return (
+    <div className="ren-tear" aria-hidden="true">
+      <svg viewBox="0 0 1200 60" preserveAspectRatio="none" className="ren-tear-svg">
+        <path className="ren-tear-fill" d={fillPath} />
+        <path className="ren-tear-edge" d={edgePath} />
+      </svg>
+    </div>
   )
 }
 
@@ -89,9 +129,9 @@ export default function EditionSection({
   scrollRef: RefObject<HTMLElement>
 }) {
   const sectionRef = useRef<HTMLElement>(null)
+  const imgRef = useRef<HTMLImageElement>(null)
   const reduce = useReducedMotion()
 
-  // Скролл-прогресс самой секции — для kraskleyfeyd-фона и появления заголовка.
   const { scrollYProgress } = useScroll({
     container: scrollRef,
     target: sectionRef,
@@ -102,26 +142,64 @@ export default function EditionSection({
   const artScale = useTransform(scrollYProgress, [0, 0.5, 1], reduce ? [1, 1, 1] : [1.12, 1.04, 1.14])
   const artY = useTransform(scrollYProgress, [0, 1], reduce ? ['0%', '0%'] : ['-6%', '6%'])
 
-  // Заголовок: всплывает из глубины при входе секции в кадр.
-  const titleY = useTransform(scrollYProgress, [0.05, 0.42], reduce ? [0, 0] : [70, 0])
-  const subY = useTransform(titleY, (v) => v * 0.6)
-  const titleOpacity = useTransform(scrollYProgress, [0.04, 0.34, 0.85, 1], [0, 1, 1, 0.55])
-
   const bg = config.art
     ? undefined
     : config.gradient ??
       'radial-gradient(120% 90% at 30% 20%, #3a2d22 0%, #1d1611 45%, #0c0a09 100%)'
+
+  // ---- Карта cover: где отображается картина внутри секции (для закреплённых объектов) ----
+  const anchored = (config.objects ?? []).filter((o) => o.anchor)
+  const floating = (config.objects ?? []).filter((o) => !o.anchor)
+  const [map, setMap] = useState<CoverMap>({ ready: false, dw: 0, dh: 0, ox: 0, oy: 0 })
+
+  useEffect(() => {
+    if (!config.art || anchored.length === 0) return
+    const sec = sectionRef.current
+    const img = imgRef.current
+    if (!sec || !img) return
+
+    const compute = () => {
+      const nw = img.naturalWidth
+      const nh = img.naturalHeight
+      if (!nw || !nh) return
+      const cw = sec.clientWidth
+      const ch = sec.clientHeight
+      const scale = Math.max(cw / nw, ch / nh)
+      const dw = nw * scale
+      const dh = nh * scale
+      const fx = config.focus?.x ?? 0.5
+      const fy = config.focus?.y ?? 0.5
+      setMap({ ready: true, dw, dh, ox: (cw - dw) * fx, oy: (ch - dh) * fy })
+    }
+
+    if (img.complete) compute()
+    img.addEventListener('load', compute)
+    const ro = new ResizeObserver(compute)
+    ro.observe(sec)
+    window.addEventListener('resize', compute)
+    return () => {
+      img.removeEventListener('load', compute)
+      ro.disconnect()
+      window.removeEventListener('resize', compute)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [config.art, anchored.length, config.focus?.x, config.focus?.y])
 
   return (
     <section className="ren-section" data-align={config.align ?? 'left'} ref={sectionRef} id={config.id}>
       {/* Полотно */}
       {config.art ? (
         <motion.img
+          ref={imgRef}
           className="ren-canvas-img"
           src={config.art}
           alt=""
           aria-hidden="true"
-          style={{ scale: artScale, y: artY }}
+          style={{
+            scale: artScale,
+            y: artY,
+            objectPosition: config.focus ? `${config.focus.x * 100}% ${config.focus.y * 100}%` : 'center',
+          }}
           draggable={false}
         />
       ) : (
@@ -133,10 +211,42 @@ export default function EditionSection({
       )}
       <div className="ren-shade" aria-hidden="true" />
 
-      {/* Параллакс-объекты */}
-      {config.objects && config.objects.length > 0 && (
+      {/* Рваный бумажный край сверху (скрыт на первой секции через CSS) */}
+      {!config.cover && <TornEdge />}
+
+      {/* Закреплённые на полотне объекты — двигаются вместе с картиной (тот же Ken-Burns),
+          поэтому приклеены к чертам картины при любом ресайзе. */}
+      {anchored.length > 0 && (
+        <motion.div className="ren-anchored" aria-hidden="true" style={{ scale: artScale, y: artY }}>
+          {map.ready &&
+            anchored.map((obj, i) => {
+              const x = map.ox + obj.anchor!.x * map.dw
+              const y = map.oy + obj.anchor!.y * map.dh
+              const w = (obj.aw ?? 0.22) * map.dw
+              return (
+                <img
+                  key={`a${i}`}
+                  className="ren-anchor-img"
+                  src={obj.img}
+                  alt=""
+                  draggable={false}
+                  style={{
+                    left: `${x}px`,
+                    top: `${y}px`,
+                    width: `${w}px`,
+                    transform: `translate(-50%, -50%) rotate(${obj.rotate ?? 0}deg)`,
+                    ...obj.style,
+                  }}
+                />
+              )
+            })}
+        </motion.div>
+      )}
+
+      {/* Параллакс-объекты (декоративные: шары, чипы, свободные предметы) */}
+      {floating.length > 0 && (
         <div className="ren-objects" aria-hidden="true">
-          {config.objects.map((obj, i) => (
+          {floating.map((obj, i) => (
             <Parallax
               key={i}
               scrollRef={scrollRef}
@@ -171,30 +281,50 @@ export default function EditionSection({
       )}
 
       {/* Контент */}
-      <div className="ren-content">
-        {config.eyebrow && (
+      {!config.cover && (
+        <div className="ren-content">
+          {config.eyebrow && (
           <motion.p
             className="ren-eyebrow"
-            style={{ opacity: titleOpacity }}
+            initial={{ opacity: 0, y: 16 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ root: scrollRef, amount: 0.35 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
           >
             {config.eyebrow}
           </motion.p>
         )}
         <motion.h2
           className={`ren-headline ${config.script ? 'script' : ''}`}
-          style={{ y: titleY, opacity: titleOpacity }}
+          initial={{ opacity: 0, y: reduce ? 0 : 48 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ root: scrollRef, amount: 0.35 }}
+          transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
         >
           {config.headline}
         </motion.h2>
         {config.sub && (
           <motion.p
             className="ren-sub"
-            style={{ y: subY, opacity: titleOpacity }}
+            initial={{ opacity: 0, y: reduce ? 0 : 30 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ root: scrollRef, amount: 0.35 }}
+            transition={{ duration: 0.7, delay: 0.08, ease: [0.22, 1, 0.36, 1] }}
           >
             {config.sub}
           </motion.p>
         )}
-        {config.lede && <p className="ren-lede">{config.lede}</p>}
+        {config.lede && (
+          <motion.p
+            className="ren-lede"
+            initial={{ opacity: 0, y: reduce ? 0 : 24 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ root: scrollRef, amount: 0.35 }}
+            transition={{ duration: 0.7, delay: 0.14, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {config.lede}
+          </motion.p>
+        )}
         {config.cta && config.cta.length > 0 && (
           <div className="ren-cta-row">
             {config.cta.map((c, i) => (
@@ -209,7 +339,8 @@ export default function EditionSection({
           </div>
         )}
         {config.children}
-      </div>
+        </div>
+      )}
     </section>
   )
 }

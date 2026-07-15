@@ -19,6 +19,7 @@ import {
 import { readDb, updateDb, type AuthUser, type Subscription } from './db'
 
 const DEV_USER_ID = 999000001
+const TRIAL_MS = 3 * 24 * 60 * 60 * 1000
 
 /** Есть ли у пользователя действующий доступ (подписка, владелец или dev-режим). */
 export function hasActiveSubscription(user: AuthUser | null | undefined): boolean {
@@ -27,6 +28,7 @@ export function hasActiveSubscription(user: AuthUser | null | undefined): boolea
   if (SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)) return true
   if (ALLOW_DEV_AUTH && user.telegramId === DEV_USER_ID) return true
   const sub = user.subscription
+  if (sub?.frozen) return false // подписка заморожена: платный доступ на паузе, профиль доступен через Mini App
   return !!sub?.active && sub.until > Date.now()
 }
 
@@ -36,6 +38,7 @@ export function hasNeuroAccess(user: AuthUser | null | undefined): boolean {
   if (SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)) return true
   if (ALLOW_DEV_AUTH && user.telegramId === DEV_USER_ID) return true
   const sub = user.subscription
+  if (sub?.frozen) return false
   return !!sub?.active && sub.until > Date.now() && sub.tier === 'pro'
 }
 
@@ -48,6 +51,25 @@ export function subscriptionState(user: AuthUser | null | undefined) {
   const userTier = user?.subscription?.tier ?? 'base'
   const tier = owner ? 'owner' : !active ? 'none' : userTier === 'pro' ? 'pro' : 'base'
   const trial = !owner && active && user?.subscription?.source === 'trial'
+  // ---- Заморозка ----
+  const frozen = !!user?.subscription?.frozen
+  const hadTrial = !!user?.trialStartedAt || user?.subscription?.source === 'trial'
+  const hadPaidSubscription = user?.subscription?.source === 'tribute'
+  const trialAvailable =
+    SUBSCRIPTION_REQUIRED &&
+    !!user &&
+    !owner &&
+    !active &&
+    !frozen &&
+    !hadTrial &&
+    !hadPaidSubscription
+  const freezeEndsAt = user?.subscription?.freezeEndsAt ?? 0
+  const lastFreezeAt = user?.subscription?.lastFreezeAt ?? 0
+  const paid = user?.subscription?.source === 'tribute'
+  const FREEZE_CD = 30 * 24 * 60 * 60 * 1000
+  const freezeCooldownOk = !lastFreezeAt || Date.now() - lastFreezeAt >= FREEZE_CD
+  const canFreeze = !owner && paid && active && !frozen && freezeCooldownOk
+  const freezeCooldownUntil = lastFreezeAt ? lastFreezeAt + FREEZE_CD : 0
   // Базовый тариф (радар, отклики, Арена, Маркет) — одна ссылка на все периоды.
   const plans = [
     { id: 'month', months: 1, price: 250, url: base },
@@ -67,6 +89,11 @@ export function subscriptionState(user: AuthUser | null | undefined) {
     neuro,
     tier,
     trial,
+    trialAvailable,
+    frozen,
+    freezeEndsAt,
+    canFreeze,
+    freezeCooldownUntil,
     until: user?.subscription?.until ?? 0,
     period: user?.subscription?.period ?? '',
     subscribeUrl: base,
@@ -77,6 +104,34 @@ export function subscriptionState(user: AuthUser | null | undefined) {
     plans,
     proPlans,
   }
+}
+
+export function canStartTrial(user: AuthUser | null | undefined): boolean {
+  if (!SUBSCRIPTION_REQUIRED) return false
+  if (!user) return false
+  if (SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)) return false
+  if (ALLOW_DEV_AUTH && user.telegramId === DEV_USER_ID) return false
+  if (hasActiveSubscription(user) || user.subscription?.frozen) return false
+  if (user.trialStartedAt || user.subscription?.source === 'trial' || user.subscription?.source === 'tribute') return false
+  return true
+}
+
+export function startTrialSubscription(telegramId: number): boolean {
+  const now = Date.now()
+  return updateDb((db) => {
+    const user = db.users.find((item) => item.telegramId === telegramId)
+    if (!canStartTrial(user)) return false
+    user!.trialStartedAt = now
+    user!.subscription = {
+      active: true,
+      until: now + TRIAL_MS,
+      period: 'trial',
+      tier: 'pro',
+      source: 'trial',
+      updatedAt: now,
+    }
+    return true
+  })
 }
 
 /** Проверка подписи вебхука Tribute. rawBody — точное тело запроса (Buffer/строка). */
@@ -168,7 +223,16 @@ export function applyTributeEvent(event: TributeEvent): TributeApplyResult {
   updateDb((db) => {
     const user = db.users.find((item) => item.telegramId === telegramId)
     if (user) {
-      user.subscription = subscription
+      if (!isCancel && user.subscription?.frozen) {
+        // Продление пришло во время заморозки — добавляем оплаченный период к сохранённому
+        // остатку и НЕ размораживаем (иначе пауза бы сорвалась).
+        const addMs = Math.max(0, subscription.until - Date.now())
+        user.subscription.freezeRemainingMs = (user.subscription.freezeRemainingMs ?? 0) + addMs
+        user.subscription.tier = subscription.tier
+        user.subscription.updatedAt = Date.now()
+      } else {
+        user.subscription = subscription
+      }
     } else {
       // Пользователь ещё не писал боту — создаём «заготовку», статус подхватится при /start.
       db.users.push({
@@ -242,4 +306,72 @@ export function revokeSubscription(telegramId: number): boolean {
     user.subscription = { active: false, until: Date.now(), period: '', source: 'tribute', updatedAt: Date.now() }
     return true
   })
+}
+
+// ============================================================
+//  Заморозка подписки: пауза доступа с сохранением оставшихся дней.
+//  Только для платных Tribute-подписок, не чаще раза в 30 дней, максимум на 7 дней.
+// ============================================================
+const FREEZE_MAX_MS = 7 * 24 * 60 * 60 * 1000
+const FREEZE_COOLDOWN_MS = 30 * 24 * 60 * 60 * 1000
+
+export type FreezeResult =
+  | { ok: true }
+  | { ok: false; error: 'not_active' | 'already_frozen' | 'cooldown' | 'owner' | 'not_found' | 'trial'; retryAt?: number }
+
+export function freezeSubscription(telegramId: number): FreezeResult {
+  if (SUBSCRIPTION_OWNER_IDS.includes(telegramId)) return { ok: false, error: 'owner' }
+  const now = Date.now()
+  const user = readDb().users.find((u) => u.telegramId === telegramId)
+  if (!user) return { ok: false, error: 'not_found' }
+  const sub = user.subscription
+  if (sub?.frozen) return { ok: false, error: 'already_frozen' }
+  if (!sub?.active || !(sub.until > now)) return { ok: false, error: 'not_active' }
+  if (sub.source !== 'tribute') return { ok: false, error: 'trial' }
+  const lastFreeze = sub.lastFreezeAt ?? 0
+  if (lastFreeze && now - lastFreeze < FREEZE_COOLDOWN_MS) {
+    return { ok: false, error: 'cooldown', retryAt: lastFreeze + FREEZE_COOLDOWN_MS }
+  }
+  const remainingMs = Math.max(0, sub.until - now)
+  updateDb((db) => {
+    const item = db.users.find((u) => u.telegramId === telegramId)
+    if (item && item.subscription) {
+      item.subscription.active = false
+      item.subscription.frozen = true
+      item.subscription.freezeEndsAt = now + FREEZE_MAX_MS
+      item.subscription.freezeRemainingMs = remainingMs
+      item.subscription.lastFreezeAt = now
+      item.subscription.updatedAt = now
+    }
+  })
+  return { ok: true }
+}
+
+export function unfreezeSubscription(telegramId: number): FreezeResult {
+  const now = Date.now()
+  const user = readDb().users.find((u) => u.telegramId === telegramId)
+  if (!user) return { ok: false, error: 'not_found' }
+  const sub = user.subscription
+  if (!sub?.frozen) return { ok: false, error: 'not_active' }
+  const remainingMs = Math.max(0, sub.freezeRemainingMs ?? 0)
+  updateDb((db) => {
+    const item = db.users.find((u) => u.telegramId === telegramId)
+    if (item && item.subscription) {
+      item.subscription.until = now + remainingMs
+      item.subscription.active = remainingMs > 0
+      item.subscription.frozen = false
+      item.subscription.freezeEndsAt = 0
+      item.subscription.freezeRemainingMs = 0
+      item.subscription.updatedAt = now
+    }
+  })
+  return { ok: true }
+}
+
+/** Авто-разморозка тех, у кого истёк 7-дневный период заморозки (для часового цикла). */
+export function autoUnfreezeExpired(): number[] {
+  const now = Date.now()
+  const due = readDb().users.filter((u) => u.subscription?.frozen && (u.subscription.freezeEndsAt ?? 0) <= now)
+  for (const u of due) unfreezeSubscription(u.telegramId)
+  return due.map((u) => u.telegramId)
 }

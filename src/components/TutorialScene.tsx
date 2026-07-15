@@ -1,257 +1,137 @@
-import { motion } from 'framer-motion'
+export type SceneKind = 'brief' | 'feed' | 'tools' | 'bell' | 'neuro' | 'friends' | 'done'
 
-export type SceneKind = 'radar' | 'feed' | 'tools' | 'bell' | 'neuro' | 'friends' | 'done'
-
-const loop = (duration: number, delay = 0) => ({ duration, delay, repeat: Infinity, ease: 'easeInOut' as const })
-const SPRING = { type: 'spring' as const, stiffness: 220, damping: 18 }
-
-/** Радар: пульсирующие кольца, луч-развёртка и блипы, проявляющиеся на ходу. */
-function Radar() {
+function Brief() {
   return (
-    <div className="ts-radar">
-      {[0, 0.8, 1.6].map((d, i) => (
-        <motion.span
-          key={i}
-          className="ts-ring"
-          initial={{ scale: 0.3, opacity: 0.7 }}
-          animate={{ scale: 1.7, opacity: 0 }}
-          transition={{ duration: 2.4, delay: d, repeat: Infinity, ease: 'easeOut' }}
-        />
-      ))}
-      <span className="ts-grid-ring" />
-      <motion.span
-        className="ts-sweep"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 3.4, repeat: Infinity, ease: 'linear' }}
-      />
-      {/* Блипы — заказы, найденные радаром */}
-      {[
-        { x: 38, y: -26, d: 0.4 },
-        { x: -30, y: 18, d: 1.6 },
-        { x: 24, y: 34, d: 2.6 },
-      ].map((b, i) => (
-        <motion.span
-          key={i}
-          className="ts-blip"
-          style={{ x: b.x, y: b.y }}
-          animate={{ scale: [0, 1.3, 1, 0], opacity: [0, 1, 1, 0] }}
-          transition={{ duration: 3.4, delay: b.d, repeat: Infinity, ease: 'easeOut' }}
-        />
-      ))}
-      <span className="ts-core" />
+    <div className="sc-tutorial-motion__brief">
+      <strong>BRIEF / 01<br />LIVE JOBS</strong>
+      <span>00:00:12:08</span>
     </div>
   )
 }
 
-/** Лента заказов: стек карточек дышит, золотой скан-луч проходит сверху вниз. */
 function Feed() {
   return (
-    <div className="ts-feed">
-      <motion.span
-        className="ts-feed-scan"
-        animate={{ top: ['-10%', '110%'] }}
-        transition={{ duration: 2.6, repeat: Infinity, ease: 'easeInOut' }}
-      />
-      {[0, 1, 2].map((i) => (
-        <motion.div
-          key={i}
-          className={`ts-card ${i === 0 ? 'hot' : ''}`}
-          initial={{ opacity: 0, x: -18 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ ...SPRING, delay: 0.15 + i * 0.12 }}
-        >
-          <motion.span
-            className="ts-card-dot"
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={loop(2, i * 0.4)}
-          />
-          <span className="ts-card-lines">
-            <span className="ts-card-line" />
-            <span className="ts-card-line short" />
+    <div className="sc-tutorial-motion__feed">
+      {[0, 1, 2, 3].map((index) => (
+        <div key={index} className={`sc-tutorial-motion__order-row sc-tutorial-motion__order-row--${index + 1}`}>
+          <span className="sc-tutorial-motion__source-dot" />
+          <span className="sc-tutorial-motion__order-copy">
+            <i />
+            <i />
           </span>
-          <b className="ts-card-price" />
-        </motion.div>
+          <span className="sc-tutorial-motion__order-pill" />
+        </div>
       ))}
     </div>
   )
 }
 
-/** Калькулятор: стрелка-гейдж качается по дуге, заполнение тянется, кончик светится. */
-function Tools() {
+function Gauge() {
   return (
-    <svg viewBox="0 0 120 84" className="ts-gauge">
-      <path d="M14 70 A46 46 0 0 1 106 70" className="ts-gauge-track" />
-      <motion.path
-        d="M14 70 A46 46 0 0 1 106 70"
-        className="ts-gauge-fill"
-        animate={{ pathLength: [0.18, 0.82, 0.18] }}
-        transition={loop(3.2)}
-      />
-      <motion.g
-        style={{ originX: '60px', originY: '70px' }}
-        animate={{ rotate: [-50, 50, -50] }}
-        transition={loop(3.2)}
-      >
-        <line x1="60" y1="70" x2="60" y2="30" className="ts-needle" />
-        <circle cx="60" cy="28" r="3.4" className="ts-needle-tip" />
-      </motion.g>
-      <circle cx="60" cy="70" r="5" className="ts-needle-hub" />
-    </svg>
+    <div className="sc-tutorial-motion__gauge">
+      <svg viewBox="0 0 120 82" role="presentation">
+        <path d="M15 68 A45 45 0 0 1 105 68" className="sc-tutorial-motion__gauge-track" pathLength="1" />
+        <path d="M15 68 A45 45 0 0 1 105 68" className="sc-tutorial-motion__gauge-value" pathLength="1" />
+        <g className="sc-tutorial-motion__gauge-needle">
+          <line x1="60" y1="68" x2="60" y2="27" />
+          <circle cx="60" cy="25" r="3" />
+        </g>
+        <circle cx="60" cy="68" r="4.5" className="sc-tutorial-motion__gauge-hub" />
+      </svg>
+    </div>
   )
 }
 
-/** Уведомления: колокольчик качается, расходятся пинг-кольца, падает «искра». */
 function Bell() {
   return (
-    <div className="ts-bell">
-      {[0, 0.9].map((d, i) => (
-        <motion.span
-          key={i}
-          className="ts-ping"
-          initial={{ scale: 0.4, opacity: 0.7 }}
-          animate={{ scale: 1.6, opacity: 0 }}
-          transition={{ duration: 2, delay: d, repeat: Infinity, ease: 'easeOut' }}
-        />
-      ))}
-      <motion.svg
-        viewBox="0 0 24 24"
-        className="ts-bell-icon"
-        style={{ originX: '50%', originY: '12%' }}
-        animate={{ rotate: [0, 13, -10, 8, -5, 0] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut', repeatDelay: 0.5 }}
-      >
-        <path d="M6 9a6 6 0 0 1 12 0c0 7 2 8 2 8H4s2-1 2-8" />
-        <path d="M10 21a2 2 0 0 0 4 0" />
-      </motion.svg>
-      <motion.span
-        className="ts-bell-badge"
-        animate={{ scale: [0, 1.2, 1], opacity: [0, 1, 1] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeOut', times: [0, 0.2, 1] }}
-      />
+    <div className="sc-tutorial-motion__bell">
+      <span className="sc-tutorial-motion__bell-wave sc-tutorial-motion__bell-wave--one" />
+      <span className="sc-tutorial-motion__bell-wave sc-tutorial-motion__bell-wave--two" />
+      <svg viewBox="0 0 28 28" className="sc-tutorial-motion__bell-icon" role="presentation">
+        <path d="M7 12a7 7 0 0 1 14 0c0 7 2.2 8.5 2.2 8.5H4.8S7 19 7 12Z" />
+        <path d="M11.3 24a2.8 2.8 0 0 0 5.4 0" />
+      </svg>
+      <span className="sc-tutorial-motion__bell-badge" />
     </div>
   )
 }
 
-/** Нейро: входящий пузырь печатает, исходящий отвечает голосовой волной. */
-function Neuro() {
+function Chat() {
   return (
-    <div className="ts-neuro">
-      <motion.div
-        className="ts-bubble in"
-        initial={{ opacity: 0, y: 10, scale: 0.9 }}
-        animate={{ opacity: [0, 1, 1, 0], y: [10, 0, 0, 0], scale: [0.9, 1, 1, 1] }}
-        transition={{ duration: 3.4, repeat: Infinity, ease: 'easeOut', times: [0, 0.15, 0.45, 0.55] }}
-      >
-        <span className="ts-dots">
-          {[0, 0.18, 0.36].map((d, i) => (
-            <motion.i key={i} animate={{ y: [0, -5, 0] }} transition={loop(0.9, d)} />
-          ))}
+    <div className="sc-tutorial-motion__chat">
+      <div className="sc-tutorial-motion__chat-bubble sc-tutorial-motion__chat-bubble--assistant">
+        <span className="sc-tutorial-motion__typing">
+          <i />
+          <i />
+          <i />
         </span>
-      </motion.div>
-      <motion.div
-        className="ts-bubble out"
-        initial={{ opacity: 0, y: 10, scale: 0.9 }}
-        animate={{ opacity: [0, 0, 1, 1], y: [10, 10, 0, 0], scale: [0.9, 0.9, 1, 1] }}
-        transition={{ duration: 3.4, repeat: Infinity, ease: 'easeOut', times: [0, 0.5, 0.65, 1] }}
-      >
-        <span className="ts-wave">
-          {[0, 1, 2, 3, 4, 5].map((i) => (
-            <motion.i key={i} animate={{ scaleY: [0.35, 1, 0.35] }} transition={loop(0.85, i * 0.08)} />
-          ))}
+        <span className="sc-tutorial-motion__chat-lines">
+          <i />
+          <i />
         </span>
-      </motion.div>
-    </div>
-  )
-}
-
-/** Рефералка: импульс бежит по связи, у узлов лёгкое дыхание, искра «+7». */
-function Friends() {
-  return (
-    <div className="ts-friends">
-      <motion.span
-        className="ts-node left"
-        animate={{ scale: [1, 1.06, 1] }}
-        transition={loop(2.2)}
-      >
-        K
-      </motion.span>
-      <div className="ts-link">
-        <motion.span
-          className="ts-pulse"
-          animate={{ left: ['4%', '96%'], opacity: [0, 1, 1, 0] }}
-          transition={{ duration: 1.9, repeat: Infinity, ease: 'easeInOut' }}
-        />
       </div>
-      <motion.span
-        className="ts-node right"
-        animate={{ scale: [1, 1.12, 1] }}
-        transition={loop(1.9, 0.95)}
-      >
-        +
-      </motion.span>
-      <motion.span
-        className="ts-spark"
-        animate={{ y: [8, -10, 8], opacity: [0, 1, 0] }}
-        transition={{ duration: 1.9, delay: 0.9, repeat: Infinity, ease: 'easeOut' }}
-      >
-        +7
-      </motion.span>
+      <div className="sc-tutorial-motion__chat-bubble sc-tutorial-motion__chat-bubble--user">
+        <span className="sc-tutorial-motion__chat-lines">
+          <i />
+          <i />
+        </span>
+      </div>
     </div>
   )
 }
 
-/** Готово: галочка прорисовывается в золотом кольце с короткой вспышкой. */
-function Done() {
+function Integration() {
   return (
-    <div className="ts-done">
-      <motion.span
-        className="ts-done-glow"
-        animate={{ scale: [0.7, 1.25, 0.7], opacity: [0.2, 0.5, 0.2] }}
-        transition={loop(2.8)}
-      />
-      <svg viewBox="0 0 64 64" className="ts-check">
-        <motion.circle
-          cx="32"
-          cy="32"
-          r="26"
-          className="ts-check-ring"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: 1 }}
-          transition={{ duration: 1.1, repeat: Infinity, repeatDelay: 1.6, ease: 'easeInOut' }}
-        />
-        <motion.path
-          d="M20 33 l9 9 l16 -18"
-          className="ts-check-mark"
-          initial={{ pathLength: 0 }}
-          animate={{ pathLength: [0, 1] }}
-          transition={{ duration: 0.55, delay: 0.55, repeat: Infinity, repeatDelay: 2.1, ease: 'easeOut' }}
-        />
+    <div className="sc-tutorial-motion__integration">
+      <span className="sc-tutorial-motion__integration-card">
+        <span className="sc-tutorial-motion__integration-avatar" />
+        <span className="sc-tutorial-motion__integration-copy"><i /><i /></span>
+      </span>
+      <span className="sc-tutorial-motion__integration-link sc-tutorial-motion__integration-link--left"><i /></span>
+      <span className="sc-tutorial-motion__integration-plus">+</span>
+      <span className="sc-tutorial-motion__integration-link sc-tutorial-motion__integration-link--right"><i /></span>
+      <span className="sc-tutorial-motion__integration-reward">
+        <svg className="sc-tutorial-motion__integration-star" viewBox="0 0 24 24" role="presentation">
+          <path d="m12 3 2.55 5.17L20.25 9l-4.13 4.02.98 5.68L12 16.02 6.9 18.7l.98-5.68L3.75 9l5.7-.83L12 3Z" />
+        </svg>
+      </span>
+    </div>
+  )
+}
+
+function Success() {
+  return (
+    <div className="sc-tutorial-motion__success">
+      <span className="sc-tutorial-motion__success-spark sc-tutorial-motion__success-spark--one" />
+      <span className="sc-tutorial-motion__success-spark sc-tutorial-motion__success-spark--two" />
+      <span className="sc-tutorial-motion__success-spark sc-tutorial-motion__success-spark--three" />
+      <svg viewBox="0 0 64 64" role="presentation">
+        <circle cx="32" cy="32" r="25" className="sc-tutorial-motion__success-ring" pathLength="1" />
+        <path d="M20 33.5 28.7 42 45 23.5" className="sc-tutorial-motion__success-check" pathLength="1" />
       </svg>
     </div>
   )
 }
 
 const SCENES: Record<SceneKind, () => JSX.Element> = {
-  radar: Radar,
+  brief: Brief,
   feed: Feed,
-  tools: Tools,
+  tools: Gauge,
   bell: Bell,
-  neuro: Neuro,
-  friends: Friends,
-  done: Done,
+  neuro: Chat,
+  friends: Integration,
+  done: Success,
 }
 
 export default function TutorialScene({ kind }: { kind: SceneKind }) {
-  const Scene = SCENES[kind] ?? Radar
+  const Scene = SCENES[kind] ?? Brief
+
   return (
-    <motion.div
-      className={`tut-scene ts-${kind}`}
-      aria-hidden="true"
-      initial={{ opacity: 0, scale: 0.97 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-    >
-      <Scene />
-    </motion.div>
+    <div className={`tut-scene sc-tutorial-motion sc-tutorial-motion--${kind}`} aria-hidden="true">
+      <span className="sc-tutorial-motion__highlight" />
+      <div className="sc-tutorial-motion__stage">
+        <Scene />
+      </div>
+    </div>
   )
 }

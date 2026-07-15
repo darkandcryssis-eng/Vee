@@ -1,11 +1,11 @@
-import { getBotToken, PUBLIC_URL, TRIBUTE_SUBSCRIBE_URL, START_BANNER_URL, PROJECT_ROOT, DIST_DIR, KANT_EMOJI_SET, USE_CUSTOM_EMOJI, SUBSCRIPTION_OWNER_IDS } from './config'
+import { getBotToken, IS_PRODUCTION, PUBLIC_URL, TRIBUTE_SUBSCRIBE_URL, START_BANNER_URL, PROJECT_ROOT, DIST_DIR, KANT_EMOJI_SET, USE_CUSTOM_EMOJI, SUBSCRIPTION_OWNER_IDS, SUBSCRIBER_GROUP_ID, REQUIRED_CHANNEL, REQUIRED_CHANNEL_URL } from './config'
 import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { withProxy } from './net'
 import { readDb, writeDb, updateDb, type AuthUser, type SupportMessage } from './db'
 import { parseAllOrders, getLastParsedOrders, type BackendOrder } from './orders'
-import { hasActiveSubscription, grantSubscription, extendSubscription } from './subscription'
+import { hasActiveSubscription, grantSubscription, extendSubscription, autoUnfreezeExpired } from './subscription'
 import { loadKantEmoji, ce, ceId, customEmojiReady, coveredEmojis } from './emoji'
 
 let webhookDeleted = false
@@ -92,7 +92,7 @@ interface TgUpdate {
     id: string
     data?: string
     from: { id: number; username?: string; first_name?: string }
-    message?: { chat: { id: number } }
+    message?: { chat: { id: number }; message_id?: number }
   }
 }
 
@@ -115,13 +115,13 @@ function mkBtn(label: string, baseEmoji: string, action: Partial<InlineButton>):
 
 function miniAppKeyboard() {
   if (!PUBLIC_URL) return undefined
-  return { inline_keyboard: [[mkBtn('Открыть KantHUB', '👤', { web_app: { url: PUBLIC_URL } })]] }
+  return { inline_keyboard: [[mkBtn('Открыть Scout', '👤', { web_app: { url: PUBLIC_URL } })]] }
 }
 
 /** Клавиатура с кнопкой оформления подписки в Tribute. */
 function subscribeKeyboard() {
   if (!TRIBUTE_SUBSCRIBE_URL) return undefined
-  return { inline_keyboard: [[mkBtn('Оформить подписку KantHUB', '🔑', { url: TRIBUTE_SUBSCRIBE_URL })]] }
+  return { inline_keyboard: [[mkBtn('Оформить подписку Scout', '🔑', { url: TRIBUTE_SUBSCRIBE_URL })]] }
 }
 
 /** Главная клавиатура /start: всегда содержит кнопки (даже если URL-ы не заданы). */
@@ -223,8 +223,8 @@ async function sendStartCard(chatId: number, subscribed: boolean) {
 /** Текст приглашения к подписке с кастом-эмодзи по смыслу. */
 function subscribeText(): string {
   return (
-    `${ce('🔑')} <b>Подписка KantHUB</b>\n\n` +
-    'Открывает полный радар заказов по видеомонтажу:\n' +
+    `${ce('🔑')} <b>Подписка Scout</b>\n\n` +
+    'Открывает полную ленту заказов по видеомонтажу:\n' +
     `${ce('⚡')} живая лента со всех Telegram-каналов, бирж и hh.ru\n` +
     `${ce('💬')} мгновенные пуши о новых заказах — откликаешься первым\n` +
     `${ce('🛡')} анти-демпинг и метки скам-заказов\n\n` +
@@ -235,7 +235,7 @@ function subscribeText(): string {
 /** Текст помощи с кастом-эмодзи по смыслу. */
 function helpText(): string {
   return (
-    `${ce('✨')} <b>KantHUB</b> — радар заказов по монтажу: Reels, Shorts, motion, VFX и цветокор.\n\n` +
+    `${ce('✨')} <b>Scout</b> — лента заказов по монтажу: Reels, Shorts, motion, VFX и цветокор.\n\n` +
     `${ce('🗃')} /orders — свежая подборка заказов\n` +
     `${ce('👤')} Личный кабинет — фильтры, избранное, аналитика, Нейро (PRO)\n` +
     `${ce('🔑')} /subscribe — оформить или продлить подписку\n` +
@@ -246,8 +246,8 @@ function helpText(): string {
 /** Подпись к баннеру /start с кастом-эмодзи по смыслу. */
 function startCaption(): string {
   return (
-    `${ce('✨')} <b>KantHUB</b> на связи.\n\n` +
-    'Радар фриланс-заказов по видеомонтажу: Reels, Shorts, motion, VFX и цветокор со всех бирж и Telegram-каналов в одном окне.\n\n' +
+    `${ce('✨')} <b>Scout</b> на связи.\n\n` +
+    'Лента фриланс-заказов по видеомонтажу: Reels, Shorts, motion, VFX и цветокор со всех бирж и Telegram-каналов в одном окне.\n\n' +
     `${ce('⚡')} Живая лента заказов\n` +
     `${ce('💬')} Мгновенные уведомления о новых заказах\n` +
     `${ce('💡')} Анти-демпинг: подсказки честной цены\n\n` +
@@ -256,17 +256,23 @@ function startCaption(): string {
 }
 
 function isCommand(text: string, command: string) {
-  const value = text.trim().toLowerCase()
+  // В группах команды приходят как «/id@KantHUBbot» — отрезаем упоминание бота.
+  const value = text.trim().toLowerCase().replace(/^(\.?\/[a-z0-9_]+)@[a-z0-9_]+/i, '$1')
   return value === command || value === `/${command}` || value === `./${command}` || value.startsWith(`/${command} `)
 }
 
 function formatOrderDigest(orders: BackendOrder[]) {
-  if (!orders.length) return 'Пока нет свежих заказов по монтажу. KantHUB продолжает сканировать источники.'
+  if (!orders.length) return 'Пока нет свежих заказов по монтажу. Scout продолжает сканировать источники.'
   return orders
     .slice(0, 5)
-    .map((order, index) => {
-      const budget = order.budget ? `${order.budget.toLocaleString('ru')} ₽` : 'бюджет не указан'
-      return `${index + 1}. ${order.title}\n${budget} · ${order.customerName}\n${order.url}`
+    .map((order) => {
+      const budget =
+        order.budget <= 0
+          ? 'бюджет не указан'
+          : order.currency === 'USD'
+            ? `$${(order.originalBudget ?? Math.round(order.budget / 95)).toLocaleString('en-US')}`
+            : `${order.budget.toLocaleString('ru')} ₽`
+      return `• ${order.title}\n${budget} · ${order.customerName}\n${order.url}`
     })
     .join('\n\n')
 }
@@ -274,12 +280,7 @@ function formatOrderDigest(orders: BackendOrder[]) {
 /** Подборка свежих заказов с разнообразием: берём самые новые и каждый раз тасуем — повторное нажатие даёт другие. */
 function freshDigest(orders: BackendOrder[]) {
   if (!orders.length) return formatOrderDigest(orders)
-  const pool = [...orders].sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo).slice(0, 25)
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1))
-    ;[pool[i], pool[j]] = [pool[j], pool[i]]
-  }
-  return formatOrderDigest(pool)
+  return formatOrderDigest([...orders].sort((a, b) => a.postedMinutesAgo - b.postedMinutesAgo).slice(0, 25))
 }
 
 /** Регистрирует/обновляет пользователя в локальной базе (вызывается ботом). */
@@ -289,6 +290,7 @@ async function upsertBotUser(message: NonNullable<TgUpdate['message']>): Promise
   const avatarUrl = existing?.avatarUrl || (await fetchTelegramAvatar(message.from.id).catch(() => ''))
   return updateDb((db) => {
     const index = db.users.findIndex((item) => item.telegramId === message.from!.id)
+    const isNew = index < 0
     const base: AuthUser = {
       telegramId: message.from!.id,
       username: message.from!.username ?? '',
@@ -299,6 +301,12 @@ async function upsertBotUser(message: NonNullable<TgUpdate['message']>): Promise
       lastLoginAt: Date.now(),
       pin: index >= 0 ? db.users[index].pin ?? null : null,
       biometricEnabled: index >= 0 ? db.users[index].biometricEnabled : false,
+    }
+    // Самое первое создание записи (в т.ч. после удаления из бота): помечаем
+    // как НЕ прошедшего онбординг. 3-дневный PRO-триал пользователь запускает
+    // явно в Mini App, чтобы было понятно, что включено и когда стартовал таймер.
+    if (isNew) {
+      base.onboarded = false
     }
     if (index >= 0) db.users[index] = { ...db.users[index], ...base }
     else db.users.push(base)
@@ -311,7 +319,12 @@ async function upsertBotUser(message: NonNullable<TgUpdate['message']>): Promise
 // ============================================================
 
 /** Сохраняет сообщение поддержки в БД (от пользователя или от админа). */
-function addSupportMessage(user: AuthUser, from: 'user' | 'admin', text: string): SupportMessage {
+function addSupportMessage(
+  user: AuthUser,
+  from: 'user' | 'admin',
+  text: string,
+  attachments: SupportMessage['attachments'] = [],
+): SupportMessage {
   const msg: SupportMessage = {
     id: crypto.randomUUID(),
     telegramId: user.telegramId,
@@ -321,6 +334,7 @@ function addSupportMessage(user: AuthUser, from: 'user' | 'admin', text: string)
     text,
     at: Date.now(),
     read: from === 'admin', // ответы админа сразу «прочитаны»
+    attachments: attachments.length ? attachments : undefined,
   }
   updateDb((db) => {
     if (!Array.isArray(db.supportMessages)) db.supportMessages = []
@@ -332,9 +346,11 @@ function addSupportMessage(user: AuthUser, from: 'user' | 'admin', text: string)
 }
 
 /** Уведомляет владельцев о новом обращении в поддержку. */
-async function notifyOwnersOfSupportTicket(user: AuthUser, text: string) {
+async function notifyOwnersOfSupportTicket(user: AuthUser, text: string, attachments: SupportMessage['attachments'] = []) {
   const who = user.username ? `@${user.username}` : user.firstName || String(user.telegramId)
-  const preview = text.length > 500 ? `${text.slice(0, 500)}…` : text
+  const fallback = attachments.length ? `Пользователь прикрепил медиа: ${attachments.map((a) => a.name).join(', ')}` : ''
+  const body = text || fallback
+  const preview = body.length > 500 ? `${body.slice(0, 500)}…` : body
   for (const ownerId of SUBSCRIPTION_OWNER_IDS) {
     await sendRich(
       ownerId,
@@ -359,18 +375,22 @@ export async function sendSupportReply(telegramId: number, text: string): Promis
   if (!user) return false
   addSupportMessage(user, 'admin', clean)
   // Доставка в чат бота — best-effort: в мини-аппе пользователь и так увидит ответ.
-  void sendRich(user.chatId, `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n${escapeHtml(clean)}`).catch(() => {})
+  void sendRich(user.chatId, `${ce('🆘')} <b>Поддержка Scout</b>\n\n${escapeHtml(clean)}`).catch(() => {})
   return true
 }
 
 /** Пользователь отправил обращение из мини-аппа: сохраняем и уведомляем владельцев. */
-export async function submitUserSupportMessage(telegramId: number, text: string): Promise<boolean> {
+export async function submitUserSupportMessage(
+  telegramId: number,
+  text: string,
+  attachments: SupportMessage['attachments'] = [],
+): Promise<boolean> {
   const clean = text.trim()
-  if (!clean) return false
+  if (!clean && !attachments.length) return false
   const user = readDb().users.find((u) => u.telegramId === telegramId)
   if (!user) return false
-  addSupportMessage(user, 'user', clean.slice(0, 2000))
-  await notifyOwnersOfSupportTicket(user, clean).catch(() => {})
+  addSupportMessage(user, 'user', clean.slice(0, 2000), attachments)
+  await notifyOwnersOfSupportTicket(user, clean, attachments).catch(() => {})
   return true
 }
 
@@ -393,6 +413,22 @@ async function handleBotMessage(update: TgUpdate) {
   const message = update.message
   if (!message?.text) return
 
+  // В группах/супергруппах бот обслуживает только /id (узнать chat_id беседы).
+  // Остальной персональный флоу — только в личке, иначе chatId пользователя
+  // затрётся id беседы и сломаются личные уведомления.
+  const chatType = (message.chat as { type?: string }).type ?? 'private'
+  const inGroup = chatType === 'group' || chatType === 'supergroup'
+  if (inGroup) {
+    if (isCommand(message.text, 'id') || isCommand(message.text, 'myid')) {
+      await tgApi('sendMessage', {
+        chat_id: message.chat.id,
+        text: `${ce('🆔')} ID этой беседы (для SUBSCRIBER_GROUP_ID):\n<code>${message.chat.id}</code>`,
+        parse_mode: 'HTML',
+      })
+    }
+    return
+  }
+
   if (isCommand(message.text, 'start')) {
     const wasNew = !readDb().users.some((u) => u.telegramId === message.from?.id)
     const user = await upsertBotUser(message)
@@ -413,7 +449,7 @@ async function handleBotMessage(update: TgUpdate) {
         if (refUser) {
           void sendRich(
             refUser.chatId,
-            `${ce('🎁')} По твоей ссылке пришёл друг — тебе +7 дней подписки KantHUB! Зови ещё.`,
+            `${ce('🎁')} По твоей ссылке пришёл друг — тебе +7 дней подписки Scout! Зови ещё.`,
             miniAppKeyboard(),
           )
         }
@@ -424,14 +460,22 @@ async function handleBotMessage(update: TgUpdate) {
     if (message.message_id) {
       await tgApi('deleteMessage', { chat_id: message.chat.id, message_id: message.message_id })
     }
+    // Обязательная подписка на канал: если не владелец и не подписан — показываем шлюз.
+    const uid = message.from?.id ?? 0
+    if (REQUIRED_CHANNEL && !SUBSCRIPTION_OWNER_IDS.includes(uid) && !(await isChannelMember(uid))) {
+      await sendRich(message.chat.id, channelGateText(), channelGateKeyboard())
+      return
+    }
     await sendStartCard(message.chat.id, hasActiveSubscription(user))
+    // Активному подписчику (в т.ч. на триале) сразу шлём приглашение в закрытую беседу.
+    if (user) void maybeInviteToGroup(user).catch(() => {})
     return
   }
 
   if (isCommand(message.text, 'subscribe')) {
     const user = await upsertBotUser(message)
     if (hasActiveSubscription(user)) {
-      await sendRich(message.chat.id, '⭐ Подписка KantHUB уже активна. Открывай мини-приложение кнопкой ниже.', miniAppKeyboard())
+      await sendRich(message.chat.id, '⭐ Подписка Scout уже активна. Открывай мини-приложение кнопкой ниже.', miniAppKeyboard())
     } else {
       await sendRich(message.chat.id, subscribeText(), subscribeKeyboard())
     }
@@ -447,18 +491,24 @@ async function handleBotMessage(update: TgUpdate) {
     const orders = await parseAllOrders()
     await tgApi('sendMessage', {
       chat_id: message.chat.id,
-      text: `Свежие заказы KantHUB:\n\n${freshDigest(orders)}`,
+      text: `Свежие заказы Scout:\n\n${freshDigest(orders)}`,
       reply_markup: miniAppKeyboard(),
+      disable_web_page_preview: true,
     })
     return
   }
 
   if (isCommand(message.text, 'id') || isCommand(message.text, 'myid')) {
-    await upsertBotUser(message)
-    // Только ID, без текста — удобно скопировать по тапу.
+    const chatType = (message.chat as { type?: string }).type ?? 'private'
+    const isGroup = chatType === 'group' || chatType === 'supergroup'
+    // В личке регистрируем пользователя; в группе НЕ трогаем БД (chatId там — id беседы).
+    if (!isGroup) await upsertBotUser(message)
+    const text = isGroup
+      ? `${ce('🆔')} ID этой беседы (для SUBSCRIBER_GROUP_ID):\n<code>${message.chat.id}</code>\n\nТвой ID:\n<code>${message.from?.id ?? ''}</code>`
+      : `<code>${message.from?.id ?? message.chat.id}</code>`
     await tgApi('sendMessage', {
       chat_id: message.chat.id,
-      text: `<code>${message.from?.id ?? message.chat.id}</code>`,
+      text,
       parse_mode: 'HTML',
     })
     return
@@ -480,11 +530,23 @@ async function handleBotMessage(update: TgUpdate) {
     return
   }
 
+  // Владельцу: проверить права бота в закрытой беседе и прогнать чистку прямо сейчас.
+  if (isCommand(message.text, 'syncgroup') && SUBSCRIPTION_OWNER_IDS.includes(message.from?.id ?? 0)) {
+    const rights = await checkBotGroupRights()
+    const s = await sweepSubscriberGroup()
+    await sendRich(
+      message.chat.id,
+      `${ce('🔒')} <b>Закрытая беседа</b>\n\n${rights}\n\n` +
+        `Приглашено активных: <b>${s.invited}</b>\nПроверено истёкших: <b>${s.checked}</b>\nКикнуто: <b>${s.kicked}</b>\nОшибок: <b>${s.failed}</b>`,
+    )
+    return
+  }
+
   if (isCommand(message.text, 'support')) {
     await upsertBotUser(message)
     await sendRich(
       message.chat.id,
-      `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n` +
+      `${ce('🆘')} <b>Поддержка Scout</b>\n\n` +
         'Напиши свой вопрос прямо здесь, одним сообщением — оператор увидит его и ответит тебе в этом чате.',
     )
     return
@@ -498,6 +560,30 @@ async function handleBotMessage(update: TgUpdate) {
 async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query']>) {
   const data = callback.data ?? ''
   const chatId = callback.message?.chat.id ?? callback.from.id
+
+  // Проверка подписки на обязательный канал по кнопке «Я подписался ✅».
+  if (data === 'checksub') {
+    const ok = await isChannelMember(callback.from.id) || SUBSCRIPTION_OWNER_IDS.includes(callback.from.id)
+    if (ok) {
+      await tgApi('answerCallbackQuery', { callback_query_id: callback.id, text: 'Готово! Открываю Scout ✅' })
+      // Убираем сообщение-шлюз и показываем стартовую карточку.
+      if (callback.message?.message_id) {
+        await tgApi('deleteMessage', { chat_id: chatId, message_id: callback.message.message_id }).catch(() => {})
+      }
+      const user = readDb().users.find((item) => item.telegramId === callback.from.id)
+      await sendStartCard(chatId, hasActiveSubscription(user))
+      if (user) void maybeInviteToGroup(user).catch(() => {})
+    } else {
+      const ch = REQUIRED_CHANNEL.startsWith('@') ? REQUIRED_CHANNEL : 'канал'
+      await tgApi('answerCallbackQuery', {
+        callback_query_id: callback.id,
+        text: `Ты ещё не подписался на ${ch}. Подпишись и нажми кнопку снова.`,
+        show_alert: true,
+      })
+    }
+    return
+  }
+
   // Закрываем «часики» на кнопке.
   await tgApi('answerCallbackQuery', { callback_query_id: callback.id })
 
@@ -511,7 +597,7 @@ async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query'
   if (data === 'support') {
     await sendRich(
       chatId,
-      `${ce('🆘')} <b>Поддержка KantHUB</b>\n\n` +
+      `${ce('🆘')} <b>Поддержка Scout</b>\n\n` +
         'Напиши свой вопрос прямо здесь, одним сообщением — оператор увидит его и ответит тебе в этом чате.\n\n' +
         'Опиши проблему как можно конкретнее: что не работает, на каком экране, что ожидал. Если вопрос по оплате — укажи дату и способ.',
     )
@@ -519,7 +605,7 @@ async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query'
   }
   if (data === 'subscribe') {
     if (subscribed) {
-      await sendRich(chatId, '⭐ Подписка KantHUB активна. Открывай мини-приложение кнопкой ниже.', miniAppKeyboard())
+      await sendRich(chatId, '⭐ Подписка Scout активна. Открывай мини-приложение кнопкой ниже.', miniAppKeyboard())
     } else {
       await sendRich(chatId, subscribeText(), subscribeKeyboard())
     }
@@ -533,8 +619,9 @@ async function handleBotCallback(callback: NonNullable<TgUpdate['callback_query'
     const orders = await parseAllOrders()
     await tgApi('sendMessage', {
       chat_id: chatId,
-      text: `Свежие заказы KantHUB:\n\n${freshDigest(orders)}`,
+      text: `Свежие заказы Scout:\n\n${freshDigest(orders)}`,
       reply_markup: miniAppKeyboard(),
+      disable_web_page_preview: true,
     })
   }
 }
@@ -584,6 +671,7 @@ export async function notifyUsersAboutFreshOrders(orders: BackendOrder[]) {
         chat_id: user.chatId,
         text: `Появились новые заказы.\n\n${formatOrderDigest(top)}`,
         reply_markup: miniAppKeyboard(),
+        disable_web_page_preview: true,
       })
     }),
   )
@@ -596,15 +684,15 @@ async function configureBotChrome() {
   await tgApi('setMyCommands', {
     commands: [
       { command: 'orders', description: 'Свежие заказы по монтажу' },
-      { command: 'subscribe', description: 'Оформить подписку KantHUB' },
+      { command: 'subscribe', description: 'Оформить подписку Scout' },
       { command: 'support', description: 'Связаться с поддержкой' },
       { command: 'id', description: 'Показать мой Telegram ID' },
-      { command: 'help', description: 'Что умеет KantHUB' },
+      { command: 'help', description: 'Что умеет Scout' },
     ],
   })
   if (PUBLIC_URL) {
     await tgApi('setChatMenuButton', {
-      menu_button: { type: 'web_app', text: 'KantHUB', web_app: { url: PUBLIC_URL } },
+      menu_button: { type: 'web_app', text: 'Scout', web_app: { url: PUBLIC_URL } },
     })
   }
 }
@@ -628,9 +716,203 @@ function startFreshOrdersLoop() {
 
 let subLoopTimer: ReturnType<typeof setInterval> | null = null
 
+// ============================================================
+//  Закрытая беседа подписчиков: убираем тех, у кого кончилась подписка.
+//  Бот должен быть админом беседы с правом «Банить пользователей».
+//  Добавляют людей по инвайт-ссылке вручную — бот только удаляет.
+// ============================================================
+
+/** Статус участника в беседе (true — состоит, false — нет/вышел/забанен). */
+async function isChatMember(userId: number): Promise<boolean> {
+  if (!SUBSCRIBER_GROUP_ID) return false
+  const res = await tgApi<{ status?: string }>('getChatMember', {
+    chat_id: SUBSCRIBER_GROUP_ID,
+    user_id: userId,
+  })
+  const status = res?.status
+  return !!status && status !== 'left' && status !== 'kicked'
+}
+
+/**
+ * Проверяет подписку пользователя на обязательный канал REQUIRED_CHANNEL.
+ * Если канал не задан — считаем, что проверка не нужна (true).
+ * Fail-open: при ошибке API (бот не админ канала, сеть) не блокируем пользователя,
+ * но пишем предупреждение в лог.
+ */
+async function isChannelMember(userId: number): Promise<boolean> {
+  if (!REQUIRED_CHANNEL) return true
+  const res = await tgApi<{ status?: string }>('getChatMember', {
+    chat_id: REQUIRED_CHANNEL,
+    user_id: userId,
+  })
+  if (!res || !res.status) {
+    console.warn(`[bot] не удалось проверить подписку на ${REQUIRED_CHANNEL} (бот должен быть админом канала) — пропускаю`)
+    return true
+  }
+  return res.status !== 'left' && res.status !== 'kicked'
+}
+
+/** Клавиатура «шлюза»: подписаться на канал + проверить подписку. */
+function channelGateKeyboard() {
+  const rows: InlineButton[][] = []
+  if (REQUIRED_CHANNEL_URL) rows.push([mkBtn('Подписаться на канал', '📣', { url: REQUIRED_CHANNEL_URL })])
+  rows.push([mkBtn('Я подписался', '✅', { callback_data: 'checksub' })])
+  return { inline_keyboard: rows }
+}
+
+/** Текст сообщения-шлюза с требованием подписки на канал. */
+function channelGateText() {
+  const ch = REQUIRED_CHANNEL.startsWith('@') ? REQUIRED_CHANNEL : 'наш канал'
+  return (
+    `${ce('📣')} <b>Один шаг до старта</b>\n\n` +
+    `Чтобы пользоваться Scout, подпишись на канал ${ch} — там анонсы, апдейты и польза для монтажёров.\n\n` +
+    `Подпишись и нажми «Я подписался ✅».`
+  )
+}
+
+/** Удаляет пользователя из беседы (кик), но не банит навсегда — сможет вернуться после продления. */
+async function kickFromSubscriberGroup(userId: number): Promise<boolean> {
+  if (!SUBSCRIBER_GROUP_ID) return false
+  const banned = await tgApi<boolean>('banChatMember', {
+    chat_id: SUBSCRIBER_GROUP_ID,
+    user_id: userId,
+  })
+  // Снимаем бан, чтобы пользователь мог вернуться по ссылке, когда снова оформит подписку.
+  await tgApi('unbanChatMember', {
+    chat_id: SUBSCRIBER_GROUP_ID,
+    user_id: userId,
+    only_if_banned: true,
+  }).catch(() => {})
+  return banned === true
+}
+
+/** Создаёт одноразовую (member_limit: 1) пригласительную ссылку в закрытую беседу. */
+async function createGroupInviteLink(): Promise<string> {
+  if (!SUBSCRIBER_GROUP_ID) return ''
+  const res = await tgApi<{ invite_link: string }>('createChatInviteLink', {
+    chat_id: SUBSCRIBER_GROUP_ID,
+    member_limit: 1,
+    name: 'Scout подписчик',
+  })
+  return res?.invite_link ?? ''
+}
+
+/**
+ * Приглашает активного подписчика (платного или на триале) в закрытую беседу —
+ * одноразовой ссылкой, один раз за период подписки. Ботом добавить нельзя, только ссылка.
+ * Возвращает true, если приглашение отправлено сейчас.
+ */
+async function maybeInviteToGroup(user: AuthUser): Promise<boolean> {
+  if (!SUBSCRIBER_GROUP_ID || !getBotToken()) return false
+  if (SUBSCRIPTION_OWNER_IDS.includes(user.telegramId)) return false
+  if (!hasActiveSubscription(user)) return false
+  const untilKey = user.subscription?.until ?? 0
+  if (user.groupInvitedFor === untilKey) return false
+  // Уже в беседе — просто помечаем период приглашённым.
+  if (await isChatMember(user.telegramId)) {
+    updateDb((d) => {
+      const x = d.users.find((y) => y.telegramId === user.telegramId)
+      if (x) x.groupInvitedFor = untilKey
+    })
+    return false
+  }
+  const link = await createGroupInviteLink()
+  if (!link) return false // нет прав на приглашения — повторим в следующий проход
+  await sendRich(
+    user.chatId,
+    `${ce('🔓')} Доступ в закрытую беседу подписчиков Scout открыт!\n\n` +
+      `Заходи по личной ссылке (одноразовая):\n${link}`,
+    miniAppKeyboard(),
+  ).catch(() => {})
+  updateDb((d) => {
+    const x = d.users.find((y) => y.telegramId === user.telegramId)
+    if (x) x.groupInvitedFor = untilKey
+  })
+  return true
+}
+
+/** Проверяет, что бот — админ беседы с правом банить (для диагностики /syncgroup). */
+export async function checkBotGroupRights(): Promise<string> {
+  if (!SUBSCRIBER_GROUP_ID) return '⚠️ SUBSCRIBER_GROUP_ID не задан в .env.local'
+  const me = await tgApi<{ id: number }>('getMe')
+  if (!me?.id) return '⚠️ не удалось определить бота (нет токена?)'
+  const m = await tgApi<{ status?: string; can_restrict_members?: boolean }>('getChatMember', {
+    chat_id: SUBSCRIBER_GROUP_ID,
+    user_id: me.id,
+  })
+  if (!m) return '⚠️ бот не в беседе или неверный SUBSCRIBER_GROUP_ID (добавь бота в беседу)'
+  if (m.status !== 'administrator' && m.status !== 'creator') {
+    return `⚠️ бот в беседе как «${m.status}», НЕ админ — кикать не сможет`
+  }
+  if (m.status === 'administrator' && !m.can_restrict_members) {
+    return '⚠️ бот админ, но БЕЗ права «Банить пользователей» — включи это право'
+  }
+  if (m.status === 'administrator' && !(m as { can_invite_users?: boolean }).can_invite_users) {
+    return '✅ бот банит, но для приглашений нужно право «Добавление участников/ссылки-приглашения»'
+  }
+  return '✅ бот админ с правами банить и приглашать — всё ок'
+}
+
+/**
+ * Раз в час: у кого подписка НЕ активна (и это не владелец) — убираем из закрытой беседы.
+ * Одно удаление на период подписки (анти-повтор через groupRemovedFor). При продлении
+ * `until` меняется — флаг сбрасывается, и после следующего окончания пользователь снова уйдёт.
+ */
+export async function sweepSubscriberGroup(): Promise<{ checked: number; kicked: number; failed: number; invited: number }> {
+  const summary = { checked: 0, kicked: 0, failed: 0, invited: 0 }
+  if (!SUBSCRIBER_GROUP_ID || !getBotToken()) return summary
+  const users = readDb().users
+  for (const u of users) {
+    if (SUBSCRIPTION_OWNER_IDS.includes(u.telegramId)) continue
+    const untilKey = u.subscription?.until ?? 0
+    if (hasActiveSubscription(u)) {
+      // Активен — снимаем метку удаления (мог вернуться) и приглашаем в беседу (раз за период).
+      if (u.groupRemovedFor !== undefined) {
+        updateDb((d) => {
+          const x = d.users.find((y) => y.telegramId === u.telegramId)
+          if (x) x.groupRemovedFor = undefined
+        })
+      }
+      const invited = await maybeInviteToGroup(u).catch(() => false)
+      if (invited) summary.invited++
+      continue
+    }
+    // Подписка кончилась. Уже чистили за этот период — пропускаем.
+    if (u.groupRemovedFor === untilKey) continue
+    summary.checked++
+    const inGroup = await isChatMember(u.telegramId)
+    if (!inGroup) {
+      // В беседе его нет — помечаем период обработанным, чтобы не дёргать API каждый час.
+      updateDb((d) => {
+        const x = d.users.find((y) => y.telegramId === u.telegramId)
+        if (x) x.groupRemovedFor = untilKey
+      })
+      continue
+    }
+    const ok = await kickFromSubscriberGroup(u.telegramId)
+    if (ok) {
+      summary.kicked++
+      await sendRich(
+        u.chatId,
+        `${ce('🔒')} Доступ в закрытую беседу Scout приостановлен — подписка закончилась.\n\n` +
+          'Продли подписку кнопкой ниже, и снова заходи по ссылке-приглашению.',
+        subscribeKeyboard(),
+      ).catch(() => {})
+      updateDb((d) => {
+        const x = d.users.find((y) => y.telegramId === u.telegramId)
+        if (x) x.groupRemovedFor = untilKey
+      })
+    } else {
+      // Не удалось кикнуть (нет прав/сеть) — НЕ помечаем, повторим на следующем проходе.
+      summary.failed++
+    }
+  }
+  return summary
+}
+
 function expiryReminderText(isPro: boolean, daysLeft: number): string {
   return (
-    `${ce('⏳')} Твоя подписка KantHUB заканчивается через ${daysLeft} дн.\n\n` +
+    `${ce('⏳')} Твоя подписка Scout заканчивается через ${daysLeft} дн.\n\n` +
     'Если не продлить — ты потеряешь:\n' +
     `${ce('⚡')} живую ленту заказов и мгновенные уведомления (будешь узнавать о заказах последним)\n` +
     `${ce('🛡')} подсказки честной цены и метки скама\n` +
@@ -641,7 +923,7 @@ function expiryReminderText(isPro: boolean, daysLeft: number): string {
 
 function weeklyPromoText(): string {
   return (
-    `${ce('🚀')} KantHUB — все заказы на видеомонтаж в одном месте.\n\n` +
+    `${ce('🚀')} Scout — все заказы на видеомонтаж в одном месте.\n\n` +
     `${ce('⚡')} Живая лента из Telegram-каналов, бирж и hh.ru + уведомления, чтобы откликаться первым\n` +
     `${ce('🛡')} Анти-демпинг и метки скам-заказов\n` +
     `${ce('✨')} PRO: AI-отклики под заказ, разбор рисков, тренажёр переговоров и база блогеров с контактами\n\n` +
@@ -713,6 +995,16 @@ function startSubscriptionLoop() {
     } catch {
       /* дайджест подождёт */
     }
+    try {
+      autoUnfreezeExpired() // авто-разморозка по истечении 30 дней
+    } catch {
+      /* разморозка подождёт */
+    }
+    try {
+      await sweepSubscriberGroup()
+    } catch {
+      /* чистка беседы подождёт следующего часа */
+    }
   }
   subLoopTimer = setInterval(() => void tick(), 60 * 60 * 1000) // раз в час
   void tick()
@@ -757,6 +1049,10 @@ export function startBot() {
     console.warn('[KantHUB] TELEGRAM_BOT_TOKEN не задан — бот и пуши отключены.')
     return
   }
+  if (!IS_PRODUCTION && process.env.TELEGRAM_BOT_POLLING !== '1') {
+    console.info('[KantHUB] Development mode: Telegram polling отключён. Для ручной отладки укажи TELEGRAM_BOT_POLLING=1.')
+    return
+  }
   void (async () => {
     const me = await tgApi<{ username: string; first_name: string }>('getMe')
     if (me) console.log(`[bot] подключён как @${me.username} (${me.first_name}); polling запущен`)
@@ -793,7 +1089,7 @@ export async function notifySubscriptionActivated(telegramId: number) {
   const chatId = user?.chatId ?? telegramId
   await sendRich(
     chatId,
-    `${ce('✨')} Подписка KantHUB активирована! Доступ к радару заказов и уведомлениям открыт. Заходи в личный кабинет.`,
+    `${ce('✨')} Подписка Scout активирована! Доступ к ленте заказов и уведомлениям открыт. Заходи в личный кабинет.`,
     miniAppKeyboard(),
   )
 }

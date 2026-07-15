@@ -81,27 +81,31 @@ const GUIDES: Guide[] = [
 export default function GuidesPanel() {
   const [open, setOpen] = useState<string | null>(GUIDES[0].id)
   return (
-    <div className="guides">
-      <p className="settings-note">Короткие гайды по фрилансу в монтаже — как брать деньги, поднимать цену и не попадать на кидок.</p>
+    <div className="sc-guides">
+      <p className="sc-guides__hint sc-motion-hint">
+        Короткие гайды по фрилансу в монтаже — как брать деньги, поднимать цену и не попадать на кидок.
+      </p>
       {GUIDES.map((g) => {
         const isOpen = open === g.id
         return (
-          <div key={g.id} className={`guide ${isOpen ? 'open' : ''}`}>
+          <div key={g.id} className={`sc-guide-card sc-motion-card ${isOpen ? 'is-open' : ''}`}>
             <button
-              className="guide-head"
+              type="button"
+              className="sc-guide-head sc-motion-pressable"
+              aria-expanded={isOpen}
               onClick={() => { haptic('light'); setOpen(isOpen ? null : g.id) }}
             >
-              <span className="guide-tag">{g.tag}</span>
-              <span className="guide-title">{g.title}</span>
-              <IconChevron className="guide-arrow" width={16} height={16} />
+              <span className="sc-guide-badge">{g.tag}</span>
+              <span className="sc-guide-title">{g.title}</span>
+              <IconChevron className="sc-guide-chevron" width={16} height={16} />
             </button>
-            {isOpen && (
-              <div className="guide-body">
+            <div className="sc-guide-body-wrap" aria-hidden={!isOpen}>
+              <div className="sc-guide-body">
                 {g.body.map((p, i) => (
                   <p key={i}>{p}</p>
                 ))}
               </div>
-            )}
+            </div>
           </div>
         )
       })}

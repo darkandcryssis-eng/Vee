@@ -6,6 +6,8 @@ import { IconBolt, IconShield, IconSparkle, IconExternal } from '@/components/ic
 import { handleExternalClick, openExternal } from '@/lib/openExternal'
 import { neuroRespond, neuroAnalyzeOrder, type OrderRisk } from '@/lib/api'
 import { haptic } from '@/lib/telegram'
+import { Button, FilterPill, IconButton, SourceBadge, Textarea, Input } from '@/components/ui'
+import useDialogFocus from '@/hooks/useDialogFocus'
 
 function fillTemplate(body: string, vars: Record<string, string | number>) {
   return body.replace(/\{(\w+)\}/g, (_, k) => String(vars[k] ?? `{${k}}`))
@@ -67,6 +69,7 @@ export default function ResponseModal({
   canNeuro?: boolean
   proUrl?: string
 }) {
+  const dialogRef = useDialogFocus<HTMLDivElement>(true, onClose)
   const profile = useStore((s) => s.profile)
   const sendResponse = useStore((s) => s.sendResponse)
   const discoveredOrders = useStore((s) => s.discoveredOrders)
@@ -137,7 +140,13 @@ export default function ResponseModal({
       if (res.price && res.price > 0) onPriceChange(Math.round(res.price / 100) * 100)
       haptic('success')
     } else {
-      setAiError(res.error === 'pro_required' ? 'Доступно в KantHUB PRO.' : 'Не удалось сгенерировать. Попробуй ещё раз.')
+      setAiError(
+        res.error === 'pro_required'
+          ? 'Доступно в Scout PRO.'
+          : res.error === 'limit_reached'
+            ? 'Дневной лимит AI-откликов исчерпан (60 раз). Лимит обновится завтра.'
+            : 'Не удалось сгенерировать. Попробуй ещё раз.',
+      )
     }
   }
 
@@ -155,7 +164,15 @@ export default function ResponseModal({
     })
     setRiskBusy(false)
     if (res.ok && res.risk) setRisk(res.risk)
-    else setAiError(res.error === 'pro_required' ? 'Доступно в KantHUB PRO.' : 'Не удалось проверить заказ.')
+    else {
+      setAiError(
+        res.error === 'pro_required'
+          ? 'Доступно в Scout PRO.'
+          : res.error === 'limit_reached'
+            ? 'Дневной лимит разборов заказа исчерпан (40 раз). Лимит обновится завтра.'
+            : 'Не удалось проверить заказ.',
+      )
+    }
   }
 
   const submit = async () => {
@@ -178,71 +195,81 @@ export default function ResponseModal({
 
   return (
     <Portal>
-      <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-narrow" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-head">
-          <div>
-            <p className="kicker">ОТКЛИК · {ex.name}</p>
-            <h2 className="modal-title">{order.title}</h2>
-          </div>
-          <button className="modal-x" onClick={onClose} aria-label="Закрыть">
-            ✕
-          </button>
-        </div>
+      <div className="sc-rm-overlay" onClick={onClose}>
+        <div
+          ref={dialogRef}
+          className="sc-rm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Отклик на заказ"
+          tabIndex={-1}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <header className="sc-rm__head">
+            <div className="sc-rm__head-main">
+              <SourceBadge name={ex.name} color={ex.color} />
+              <h2 className="sc-rm__title">{order.title}</h2>
+            </div>
+            <IconButton size="sm" label="Закрыть" onClick={onClose}>
+              ✕
+            </IconButton>
+          </header>
 
-        <div className="modal-col">
-          {/* PRO: AI-отклик и разбор */}
-          <div className="ai-panel">
+          <div className="sc-rm__body">
+            {/* PRO: AI-отклик и разбор */}
             {canNeuro ? (
-              <>
-                <div className="resp-style-row">
-                  <span className="resp-style-label">Стиль{order.language === 'en' ? ' · EN' : ''}</span>
-                  <div className="resp-style-chips">
+              <section className="sc-rm__ai">
+                <div className="sc-rm__ai-styles">
+                  <span className="sc-rm__label">Стиль{order.language === 'en' ? ' · EN' : ''}</span>
+                  <div className="sc-rm__chips">
                     {STYLE_OPTIONS.map((s) => (
-                      <button
-                        key={s.id}
-                        className={`resp-style-chip ${style === s.id ? 'on' : ''}`}
-                        onClick={() => setStyle(s.id)}
-                        type="button"
-                      >
+                      <FilterPill key={s.id} active={style === s.id} onClick={() => setStyle(s.id)}>
                         {s.label}
-                      </button>
+                      </FilterPill>
                     ))}
                   </div>
                 </div>
-                <div className="ai-panel-actions">
-                  <button className="ai-btn" onClick={genResponse} disabled={aiBusy || riskBusy}>
-                    <IconSparkle width={15} height={15} />
+                <div className="sc-rm__ai-actions">
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    iconLeft={<IconSparkle width={15} height={15} />}
+                    onClick={genResponse}
+                    disabled={aiBusy || riskBusy}
+                  >
                     {aiBusy ? 'Генерирую…' : 'AI-отклик'}
-                  </button>
-                  <button className="ai-btn ghost" onClick={runRisk} disabled={aiBusy || riskBusy}>
-                    <IconShield width={15} height={15} />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    iconLeft={<IconShield width={15} height={15} />}
+                    onClick={runRisk}
+                    disabled={aiBusy || riskBusy}
+                  >
                     {riskBusy ? 'Проверяю…' : 'Разбор заказа'}
-                  </button>
+                  </Button>
                 </div>
-                {aiError && <div className="ai-panel-err">{aiError}</div>}
+                {aiError && <div className="sc-rm__error">{aiError}</div>}
                 {risk && (
-                  <div className={`risk-card risk-${risk.level}`}>
-                    <div className="risk-head">
-                      <span className="risk-badge">
-                        {risk.level === 'high' ? 'Высокий риск' : risk.level === 'medium' ? 'Средний риск' : 'Низкий риск'}
-                      </span>
-                    </div>
-                    {risk.note && <p className="risk-note">{risk.note}</p>}
-                    <p className="risk-portfolio">
+                  <div className={`sc-rm__risk sc-rm__risk--${risk.level}`}>
+                    <span className="sc-rm__risk-badge">
+                      {risk.level === 'high' ? 'Высокий риск' : risk.level === 'medium' ? 'Средний риск' : 'Низкий риск'}
+                    </span>
+                    {risk.note && <p className="sc-rm__risk-note">{risk.note}</p>}
+                    <p className="sc-rm__risk-note">
                       {risk.portfolio ? 'Заказчик просит примеры работ / портфолио' : 'Примеры работ заказчик не просит'}
                     </p>
                     {risk.flags.length > 0 && (
-                      <ul className="risk-flags">
+                      <ul className="sc-rm__risk-list">
                         {risk.flags.map((f, i) => (
                           <li key={i}>{f}</li>
                         ))}
                       </ul>
                     )}
                     {risk.ask.length > 0 && (
-                      <div className="risk-ask">
+                      <div className="sc-rm__risk-ask">
                         <b>Спроси заказчика:</b>
-                        <ul>
+                        <ul className="sc-rm__risk-list">
                           {risk.ask.map((q, i) => (
                             <li key={i}>{q}</li>
                           ))}
@@ -251,89 +278,88 @@ export default function ResponseModal({
                     )}
                   </div>
                 )}
-              </>
+              </section>
             ) : (
-              <div className="ai-teaser">
-                <div className="ai-teaser-preview" aria-hidden="true">
-                  <span className="ai-teaser-line w90" />
-                  <span className="ai-teaser-line w70" />
-                  <span className="ai-teaser-line w80" />
-                  <span className="ai-teaser-chip">
-                    <IconShield width={12} height={12} /> Разбор заказа · риск
-                  </span>
-                </div>
-                <div className="ai-teaser-lock">
+              <section className="sc-rm__teaser">
+                <div className="sc-rm__teaser-icon">
                   <IconSparkle width={20} height={20} />
-                  <b>AI-отклик и разбор заказа</b>
-                  <span>Цепляющий отклик под этот заказ в твоём стиле + риск-скоринг (скам/демпинг) в один клик.</span>
-                  {proUrl ? (
-                    <a className="btn-primary ai-teaser-cta" href={proUrl} target="_blank" rel="noreferrer">
-                      <IconSparkle width={15} height={15} />
-                      Открыть в PRO
-                    </a>
-                  ) : (
-                    <span className="ai-teaser-soon">Тариф PRO скоро появится</span>
-                  )}
                 </div>
-              </div>
+                <b>AI-отклик и разбор заказа</b>
+                <span>
+                  Цепляющий отклик под этот заказ в твоём стиле + риск-скоринг (скам/демпинг) в один клик.
+                </span>
+                {proUrl ? (
+                  <a
+                    className="sc-btn sc-btn--primary sc-btn--sm"
+                    href={proUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    <IconSparkle width={15} height={15} />
+                    <span>Открыть в PRO</span>
+                  </a>
+                ) : (
+                  <span className="sc-rm__teaser-soon">Тариф PRO скоро появится</span>
+                )}
+              </section>
             )}
+
+            {/* Текст отклика */}
+            <label className="sc-rm__field">
+              <span className="sc-rm__label">Текст отклика</span>
+              <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={9} />
+            </label>
+
+            {/* Портфолио — добавится к скопированному тексту */}
+            <label className="sc-rm__field">
+              <span className="sc-rm__label">Портфолио (ссылка)</span>
+              <Input
+                type="url"
+                inputMode="url"
+                value={portfolioUrl}
+                onChange={(e) => setPortfolioUrl(e.target.value)}
+                placeholder="https://… (Behance, диск, t.me/канал с работами)"
+              />
+              <span className="sc-rm__hint">Добавится в конец отклика при копировании</span>
+            </label>
+
+            <div className="sc-rm__tpl-row">
+              {myTemplate && (
+                <Button variant="ghost" size="sm" onClick={insertTemplate}>
+                  Вставить свой шаблон
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={saveTemplate}>
+                {myTemplate ? 'Обновить мой шаблон' : 'Добавить свой шаблон'}
+              </Button>
+              {savedTip && <span className="sc-rm__tpl-tip">{savedTip}</span>}
+            </div>
           </div>
 
-          {/* Текст отклика */}
-          <p className="modal-label">Текст отклика</p>
-          <textarea className="resp-text" value={text} onChange={(e) => setText(e.target.value)} rows={9} />
-
-          {/* Портфолио — добавится к скопированному тексту */}
-          <label className="resp-portfolio">
-            <span className="resp-portfolio-label">Портфолио (ссылка)</span>
-            <input
-              type="url"
-              inputMode="url"
-              value={portfolioUrl}
-              onChange={(e) => setPortfolioUrl(e.target.value)}
-              placeholder="https://… (Behance, диск, t.me/канал с работами)"
-            />
-            <span className="resp-portfolio-hint">Добавится в конец отклика при копировании</span>
-          </label>
-
-          <div className="resp-tpl-row">
-            {myTemplate && (
-              <button className="btn-ghost resp-tpl-btn" onClick={insertTemplate}>
-                Вставить свой шаблон
-              </button>
-            )}
-            <button className="btn-ghost resp-tpl-btn" onClick={saveTemplate}>
-              {myTemplate ? 'Обновить мой шаблон' : 'Добавить свой шаблон'}
-            </button>
-            {savedTip && <span className="resp-tpl-tip">{savedTip}</span>}
-          </div>
-        </div>
-
-        <div className="modal-foot">
-          <a
-            className="btn-ghost"
-            href={contact?.url || order.url}
-            onClick={handleExternalClick(contact?.url || order.url)}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <IconExternal width={15} height={15} />
-            {contact ? `Чат с @${contact.username}` : `Открыть на ${ex.name}`}
-          </a>
-          <div className="modal-foot-send">
-            <span className="send-hint">
-              {contact
-                ? `Текст скопирован — откроется чат с заказчиком @${contact.username}`
-                : 'Текст скопирован — откроется заказ, вставь и отправь'}
-            </span>
-            <button className="btn-primary" onClick={submit}>
-              <IconBolt width={16} height={16} />
-              {contact ? 'Написать заказчику' : 'Откликнуться'}
-            </button>
-          </div>
+          <footer className="sc-rm__foot">
+            <a
+              className="sc-btn sc-btn--ghost sc-btn--sm"
+              href={contact?.url || order.url}
+              onClick={handleExternalClick(contact?.url || order.url)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <IconExternal width={15} height={15} />
+              <span>{contact ? `Чат с @${contact.username}` : `Открыть на ${ex.name}`}</span>
+            </a>
+            <div className="sc-rm__send">
+              <span className="sc-rm__hint">
+                {contact
+                  ? `Текст скопирован — откроется чат с заказчиком @${contact.username}`
+                  : 'Текст скопирован — откроется заказ, вставь и отправь'}
+              </span>
+              <Button variant="primary" iconLeft={<IconBolt width={16} height={16} />} onClick={submit}>
+                {contact ? 'Написать заказчику' : 'Откликнуться'}
+              </Button>
+            </div>
+          </footer>
         </div>
       </div>
-    </div>
     </Portal>
   )
 }
